@@ -409,7 +409,7 @@ function setSyncStatus(state, msg) {
   };
   const [b, s] = map[state] || map.off;
   badge.textContent = b; $('#cloudStatus').textContent = s;
-  $('#loginBtn').classList.toggle('hidden', !!u || !sync.isConfigured());
+  $('#loginBtn').classList.toggle('hidden', !!u);
   $('#logoutBtn').classList.toggle('hidden', !u);
   $('#syncNowBtn').classList.toggle('hidden', !u);
 }
