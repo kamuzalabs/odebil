@@ -238,6 +238,8 @@ function openForm(p) {
   for (const k of ['id', 'name', 'amount', 'currency', 'dueDate', 'recurrence', 'remindDays', 'instTotal', 'instPaid', 'note']) {
     if (f[k] && v[k] != null) f[k].value = v[k];
   }
+  // Gizli alanlar form.reset() ile temizlenmez; yeni ödemede eski id kalırsa önceki kaydın üzerine yazılır.
+  f.id.value = p?.id || '';
   f.estimated.checked = !!v.estimated;
   $('#paymentDialog').showModal();
 }
