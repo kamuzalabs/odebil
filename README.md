@@ -11,6 +11,9 @@ Kişisel ödemelerini takip eden, son günden önce hatırlatan, kayıtlarını 
 - Hatırlatma bildirimi: her ödeme için kaç gün önce uyarılacağı, günlük bildirim saati
 - Özet ekranı: sıradaki ödeme takvim yaprağı olarak, gecikenler, 7 gün içindekiler, ay toplamları, kategori dağılımı
 - Geçmiş: aylara göre ödeme kayıtları, yanlış işaretlemeyi geri alma
+- Kısmi / asgari ödeme: kalan tutar faiziyle sonraki döneme devredebilir
+- Ekstreden güncelle: banka ekstre SMS'i ya da e-postası Android'de **Paylaş → ÖdeBil** ile gönderilir (veya yapıştırılır); dönem borcu, asgari tutar ve son ödeme günü bulunup ilgili kart ödemesine işlenir
+- Ödeme simgeleri
 - Bulut senkronu (Firebase, Google girişi), cihazlar arası
 - JSON yedek alma/geri yükleme, CSV dışa aktarma
 - Açık/koyu tema, varsayılan para birimi, kategori listesi

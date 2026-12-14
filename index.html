@@ -39,6 +39,7 @@
     <section id="view-payments" class="view">
       <div class="toolbar">
         <input id="searchInput" type="search" placeholder="Ara…">
+        <button id="stmtBtn" class="btn ghost" title="Banka ekstre SMS'inden kart borcunu güncelle">Ekstreden güncelle</button>
         <select id="filterSelect">
           <option value="active">Aktif</option>
           <option value="done">Tamamlanan</option>
@@ -117,7 +118,7 @@
           <label class="btn ghost">JSON içe aktar<input id="importInput" type="file" accept="application/json" hidden></label>
         </div>
       </div>
-      <p class="muted small center">Sürüm 1.2.1</p>
+      <p class="muted small center">Sürüm 1.3.0</p>
     </section>
   </main>
 
@@ -205,6 +206,26 @@
       <div class="row end">
         <button type="button" id="payCancelBtn" class="btn ghost">Vazgeç</button>
         <button type="submit" class="btn">Ödendi</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- EKSTREDEN GÜNCELLE -->
+  <dialog id="stmtDialog">
+    <form id="stmtForm" method="dialog">
+      <h3>Ekstreden güncelle</h3>
+      <p class="muted small">Bankanın ekstre SMS'ini ya da e-postasını buraya yapıştır. Android'de mesajı uzun basıp <b>Paylaş → ÖdeBil</b> ile de gönderebilirsin.</p>
+      <label class="field">Ekstre metni<textarea name="text" rows="4" placeholder="ör. Bonus kartinizin donem borcu 3.770,00 TL, asgari 754,00 TL, son odeme tarihi 17.12.2026"></textarea></label>
+      <p id="stmtFound" class="muted small"></p>
+      <label class="field">Hangi ödeme?<select name="target"></select></label>
+      <div class="grid2">
+        <label class="field">Dönem borcu<input name="total" type="number" step="0.01" min="0" inputmode="decimal" required></label>
+        <label class="field">Asgari tutar<input name="min" type="number" step="0.01" min="0" inputmode="decimal"></label>
+      </div>
+      <label class="field">Son ödeme günü<input name="dueDate" type="date" required></label>
+      <div class="row end">
+        <button type="button" id="stmtCancelBtn" class="btn ghost">Vazgeç</button>
+        <button type="submit" class="btn">Güncelle</button>
       </div>
     </form>
   </dialog>

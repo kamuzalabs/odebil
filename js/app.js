@@ -2,6 +2,7 @@ import * as db from './db.js';
 import * as D from './dates.js';
 import * as sync from './sync.js';
 import { ICONS, iconKey, guessIcon, svg } from './icons.js';
+import { parseStatement, matchPayment } from './statement.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -22,7 +23,7 @@ const r2 = v => Math.round((+v || 0) * 100) / 100;
 /** Bu dönem ödenmesi gereken kalan tutar: ekstre + devreden borç - bu dönem yapılan kısmi ödemeler. */
 const owed = p => p.paymentId ? +p.amount || 0 : r2(Math.max(0, (+p.amount || 0) + (+p.carry || 0) - (+p.periodPaid || 0)));
 /** Asgari ödeme tutarı (bu dönem ödenenler düşülmüş). */
-const minDue = p => p.minRate ? r2(Math.max(0, ((+p.amount || 0) + (+p.carry || 0)) * p.minRate / 100 - (+p.periodPaid || 0))) : null;
+const minDue = p => p.minAmount != null ? r2(Math.max(0, +p.minAmount - (+p.periodPaid || 0))) : p.minRate ? r2(Math.max(0, ((+p.amount || 0) + (+p.carry || 0)) * p.minRate / 100 - (+p.periodPaid || 0))) : null;
 
 function sumText(rows) {
   const by = {};
@@ -73,7 +74,7 @@ async function markPaid(id, amount, paidDate, mode = 'carry') {
   if (partial && mode === 'carry' && !canCarry) mode = 'open';
 
   // Geri alma için ödeme öncesi durumun anlık görüntüsü
-  const before = { dueDate: p.dueDate, active: p.active !== false, carry: p.carry || 0, periodPaid: p.periodPaid || 0, instPaid: p.instPaid || 0 };
+  const before = { dueDate: p.dueDate, active: p.active !== false, carry: p.carry || 0, periodPaid: p.periodPaid || 0, instPaid: p.instPaid || 0, minAmount: p.minAmount ?? null };
   const inst = p.instTotal && !partial ? { instNo: (+p.instPaid || 0) + 1, instTotal: +p.instTotal } : {};
   await save('history', {
     id: db.uid(), paymentId: p.id, name: p.name, category: p.category, currency: p.currency,
@@ -94,6 +95,7 @@ async function markPaid(id, amount, paidDate, mode = 'carry') {
       if (p.instTotal) next.instPaid = (+p.instPaid || 0) + 1;
     }
     next.periodPaid = 0;
+    next.minAmount = null; // bankanın bildirdiği asgari yalnızca o döneme ait
     const finished = p.instTotal && next.instPaid >= +p.instTotal;
     const nextDue = D.nextDue(p.dueDate, p.recurrence, p.anchorDay);
     if (nextDue && !finished) next.dueDate = nextDue;
@@ -142,7 +144,7 @@ function partialTags(p) {
   return [
     +p.carry > 0 && `<span class="tag warn">${money(p.carry, p.currency)} devreden</span>`,
     +p.periodPaid > 0 && `<span class="tag">${money(p.periodPaid, p.currency)} ödendi</span>`,
-    p.minRate && p.active !== false && (minDue(p) > 0 ? `<span class="tag">asgari ${money(minDue(p), p.currency)}</span>` : `<span class="tag">asgari ödendi</span>`),
+    (p.minRate || p.minAmount != null) && p.active !== false && (minDue(p) > 0 ? `<span class="tag">asgari ${money(minDue(p), p.currency)}</span>` : `<span class="tag">asgari ödendi</span>`),
   ].filter(Boolean);
 }
 
@@ -415,6 +417,72 @@ $('#filterSelect').onchange = renderPayments;
 $('#historyMonth').value = D.today().slice(0, 7);
 $('#historyMonth').onchange = renderHistory;
 
+// ---------- Ekstreden güncelle (SMS / e-posta metni) ----------
+const NEW_CARD = '__new__';
+function openStatement(text = '') {
+  const f = $('#stmtForm');
+  f.reset();
+  f.text.value = text;
+  fillStatement();
+  $('#stmtDialog').showModal();
+}
+let stmtParsed = null;
+function fillStatement() {
+  const f = $('#stmtForm');
+  const r = stmtParsed = parseStatement(f.text.value);
+  const { best, candidates } = matchPayment(r, payments);
+  const others = payments.filter(p => p.active !== false && !candidates.includes(p));
+  const opt = p => `<option value="${p.id}">${esc(p.name)}</option>`;
+  f.target.innerHTML = (best ? '' : '<option value="">Seç…</option>')
+    + candidates.map(opt).join('')
+    + (others.length ? `<optgroup label="Diğer ödemeler">${others.map(opt).join('')}</optgroup>` : '')
+    + `<option value="${NEW_CARD}">+ Yeni kredi kartı ödemesi oluştur</option>`;
+  f.target.value = best ? best.id : (payments.length ? '' : NEW_CARD);
+  if (r.total != null) f.total.value = r.total;
+  if (r.min != null) f.min.value = r.min;
+  if (r.dueDate) f.dueDate.value = r.dueDate;
+  const bits = [r.bank, r.last4 && `son 4 hane ${r.last4}`].filter(Boolean).join(', ');
+  $('#stmtFound').textContent = !f.text.value.trim() ? ''
+    : r.ok ? `Bulunan: ${bits || 'banka belirlenemedi'}. Bilgileri kontrol et, gerekirse düzelt.`
+    : 'Metinde tutar ya da tarih bulunamadı. Alanları elle doldurabilirsin.';
+}
+$('#stmtForm').text.addEventListener('input', fillStatement);
+$('#stmtBtn').onclick = () => openStatement();
+$('#stmtCancelBtn').onclick = () => $('#stmtDialog').close();
+$('#stmtForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.target.value) { toast('Hangi ödemenin güncelleneceğini seç'); f.target.focus(); return; }
+  const upd = {
+    amount: r2(f.total.value), estimated: false, dueDate: f.dueDate.value,
+    minAmount: f.min.value === '' ? null : r2(f.min.value),
+    carry: 0, periodPaid: 0, partial: true, active: true,
+  };
+  if (stmtParsed?.last4) upd.cardLast4 = stmtParsed.last4;
+  if (f.target.value === NEW_CARD) {
+    await savePayment({
+      name: `${stmtParsed?.bank || 'Kredi'} kartı${stmtParsed?.last4 ? ` (${stmtParsed.last4})` : ''}`,
+      currency: 'TRY', category: settings.categories.find(c => /kredi kart/i.test(c)) || 'Kredi kartı',
+      icon: 'card', recurrence: 'monthly', remindDays: settings.remind, ...upd,
+    });
+  } else {
+    const p = payments.find(x => x.id === f.target.value);
+    await savePayment({ ...p, ...upd });
+  }
+  $('#stmtDialog').close();
+  toast('Ekstre bilgileri kaydedildi');
+});
+
+/** Android Paylaş menüsünden gelen metni yakala (manifest share_target). */
+function handleShareTarget() {
+  const q = new URLSearchParams(location.search);
+  const text = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
+  if (!text) return;
+  window.history.replaceState(null, '', location.pathname);
+  showView('payments');
+  openStatement(text);
+}
+
 // ---------- Ayarlar ekranı ----------
 function applyTheme() { document.documentElement.dataset.theme = settings.theme; }
 applyTheme();
@@ -545,6 +613,7 @@ $('#saveFbConfigBtn').onclick = () => {
   }
   $('#notifStatus').textContent = notifStatusText();
   await load();
+  handleShareTarget();
   setSyncStatus(sync.isConfigured() ? 'signed-out' : 'off');
   sync.init({ onChange: load, onStatus: setSyncStatus });
   await registerPeriodic();
