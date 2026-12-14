@@ -161,9 +161,9 @@ function paymentItem(p) {
   ].filter(Boolean).join('');
   return `<li class="item ${u}">
     ${dateChip(p.dueDate)}
-    <div class="main" data-edit="${p.id}" role="button" tabindex="0" aria-label="${esc(p.name)} düzenle">
-      <div class="title">${svg(iconKey(p))}${esc(p.name)}</div>
-      <div class="meta">${tags}</div>
+    <div class="main">
+      <div class="title" data-edit="${p.id}" role="button" tabindex="0" aria-label="${esc(p.name)} düzenle">${svg(iconKey(p))}<span>${esc(p.name)}</span></div>
+      <div class="meta" data-edit="${p.id}">${tags}</div>
     </div>
     <div class="side">
       <div class="amount">${p.estimated ? '~' : ''}${money(owed(p), p.currency)}</div>
@@ -258,7 +258,7 @@ function renderHistory() {
   $('#historyList').innerHTML = rows.length ? rows.map(h => `
     <li class="item">
       ${dateChip(h.paidDate)}
-      <div class="main"><div class="title">${svg(iconKey(payments.find(p => p.id === h.paymentId) || h))}${esc(h.name)}</div>
+      <div class="main"><div class="title">${svg(iconKey(payments.find(p => p.id === h.paymentId) || h))}<span>${esc(h.name)}</span></div>
         <div class="meta">${h.category ? `<span class="tag">${esc(h.category)}</span>` : ''}${h.instNo ? `<span class="tag">${h.instNo}. taksit</span>` : ''}${h.partial ? `<span class="tag warn">kısmi, ${money(h.remaining, h.currency)} ${h.remainMode === 'carry' ? 'devretti' : 'kaldı'}</span>` : ''}<span class="tag">son gün ${D.human(h.dueDate)}</span></div></div>
       <div class="side"><div class="amount">${money(h.amount, h.currency)}</div></div>
       <button class="paybtn undo" data-undo="${h.id}" aria-label="${esc(h.name)} ödemesini geri al">Geri al</button>
