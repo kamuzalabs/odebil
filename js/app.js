@@ -1,6 +1,7 @@
 import * as db from './db.js';
 import * as D from './dates.js';
 import * as sync from './sync.js';
+import { ICONS, iconKey, guessIcon, svg } from './icons.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -161,7 +162,7 @@ function paymentItem(p) {
   return `<li class="item ${u}">
     ${dateChip(p.dueDate)}
     <div class="main" data-edit="${p.id}" role="button" tabindex="0" aria-label="${esc(p.name)} düzenle">
-      <div class="title">${esc(p.name)}</div>
+      <div class="title">${svg(iconKey(p))}${esc(p.name)}</div>
       <div class="meta">${tags}</div>
     </div>
     <div class="side">
@@ -193,7 +194,7 @@ function renderLeaf(sorted) {
       <div class="leaf-day">${d.getDate()}</div>
       <div>
         <div class="leaf-weekday">${weekday.format(d)}</div>
-        <div class="leaf-name">${esc(next.name)}</div>
+        <div class="leaf-name">${svg(iconKey(next), 'ico ico-lg')}${esc(next.name)}</div>
         <div class="leaf-amount">${next.estimated ? '~' : ''}${money(owed(next), next.currency)}</div>
         ${partialTags(next).length ? `<div class="meta small">${partialTags(next).join('')}</div>` : ''}
         <div class="leaf-when">${D.relative(next.dueDate)}</div>
@@ -257,7 +258,7 @@ function renderHistory() {
   $('#historyList').innerHTML = rows.length ? rows.map(h => `
     <li class="item">
       ${dateChip(h.paidDate)}
-      <div class="main"><div class="title">${esc(h.name)}</div>
+      <div class="main"><div class="title">${svg(iconKey(payments.find(p => p.id === h.paymentId) || h))}${esc(h.name)}</div>
         <div class="meta">${h.category ? `<span class="tag">${esc(h.category)}</span>` : ''}${h.instNo ? `<span class="tag">${h.instNo}. taksit</span>` : ''}${h.partial ? `<span class="tag warn">kısmi, ${money(h.remaining, h.currency)} ${h.remainMode === 'carry' ? 'devretti' : 'kaldı'}</span>` : ''}<span class="tag">son gün ${D.human(h.dueDate)}</span></div></div>
       <div class="side"><div class="amount">${money(h.amount, h.currency)}</div></div>
       <button class="paybtn undo" data-undo="${h.id}" aria-label="${esc(h.name)} ödemesini geri al">Geri al</button>
@@ -288,6 +289,8 @@ function openForm(p) {
   f.estimated.checked = !!v.estimated;
   f.partial.checked = !!v.partial;
   togglePartial();
+  renderIconPicker(p ? iconKey(p) : 'tag');
+  f.dataset.iconTouched = p?.icon ? '1' : '';
   $('#paymentDialog').showModal();
 }
 
@@ -300,6 +303,7 @@ $('#paymentForm').addEventListener('submit', async e => {
     remindDays: f.remindDays.value === '' ? settings.remind : +f.remindDays.value,
     instTotal: f.instTotal.value ? +f.instTotal.value : null, instPaid: f.instPaid.value ? +f.instPaid.value : 0,
     note: f.note.value.trim(),
+    icon: f.icon.value || guessIcon(f.name.value, f.category.value),
     partial: f.partial.checked,
     minRate: f.partial.checked && f.minRate.value ? +f.minRate.value : null,
     interest: f.partial.checked && f.interest.value ? +f.interest.value : null,
@@ -312,11 +316,25 @@ $('#paymentForm').addEventListener('submit', async e => {
   toast('Kaydedildi');
 });
 $('#cancelBtn').onclick = () => $('#paymentDialog').close();
+function renderIconPicker(selected) {
+  $('#iconPicker').innerHTML = Object.entries(ICONS).map(([k, v]) => `
+    <label class="icon-opt" title="${v.label}"><input type="radio" name="icon" value="${k}" ${k === selected ? 'checked' : ''} aria-label="${v.label}">${svg(k)}</label>`).join('');
+}
+$('#iconPicker').addEventListener('change', () => { $('#paymentForm').dataset.iconTouched = '1'; });
+// Simge elle seçilmediyse ad ve kategoriye göre tahmin et
+function autoIcon() {
+  const f = $('#paymentForm');
+  if (f.dataset.iconTouched) return;
+  const k = guessIcon(f.name.value, f.category.value);
+  const r = f.querySelector(`#iconPicker input[value="${k}"]`); if (r) r.checked = true;
+}
+$('#paymentForm').name.addEventListener('input', autoIcon);
 function togglePartial() { $('#partialFields').classList.toggle('hidden', !$('#paymentForm').partial.checked); }
 $('#paymentForm').partial.onchange = togglePartial;
 // Yeni ödemede kategori "Kredi kartı" seçilince kısmi ödeme seçeneğini aç
 $('#paymentForm').category.onchange = e => {
   const f = $('#paymentForm');
+  autoIcon();
   if (!f.id.value && /kredi kart/i.test(e.target.value) && !f.partial.checked) {
     f.partial.checked = true; if (!f.minRate.value) f.minRate.value = 20; togglePartial();
   }
