@@ -1,0 +1,445 @@
+import * as db from './db.js';
+import * as D from './dates.js';
+import * as sync from './sync.js';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- Ayarlar (cihaza özel) ----------
+const DEFAULT_CATS = ['Fatura', 'Kira', 'Kredi kartı', 'Kredi', 'Abonelik', 'Sigorta', 'Vergi', 'Eğitim', 'Diğer'];
+const settings = {
+  get theme() { return localStorage.getItem('theme') || 'auto'; },
+  get currency() { return localStorage.getItem('currency') || 'TRY'; },
+  get remind() { return +(localStorage.getItem('remind') ?? 3); },
+  get categories() { try { return JSON.parse(localStorage.getItem('categories')) || DEFAULT_CATS; } catch { return DEFAULT_CATS; } },
+};
+
+const money = (v, cur = 'TRY') => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: cur }).format(v || 0);
+/** Farklı para birimlerini ayrı ayrı toplar: "1.200 ₺ + 50 $" */
+function sumText(rows, field = 'amount') {
+  const by = {};
+  rows.forEach(r => { by[r.currency || 'TRY'] = (by[r.currency || 'TRY'] || 0) + (+r[field] || 0); });
+  return Object.entries(by).map(([c, v]) => money(v, c)).join(' + ');
+}
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ---------- Veri işlemleri ----------
+let payments = [], history = [];
+
+async function load() {
+  [payments, history] = await Promise.all([db.getAll('payments'), db.getAll('history')]);
+  render();
+}
+
+async function save(store, row) {
+  const saved = await db.put(store, row);
+  sync.push(store, saved);
+  return saved;
+}
+
+async function savePayment(data) {
+  const existing = data.id ? payments.find(p => p.id === data.id) : null;
+  const row = { ...(existing || { id: db.uid(), createdAt: Date.now(), active: true }), ...data, updatedAt: Date.now() };
+  if (!existing || existing.dueDate !== row.dueDate) row.anchorDay = D.parse(row.dueDate).getDate();
+  if (!row.id) row.id = db.uid();
+  await save('payments', row);
+  await load();
+}
+
+async function markPaid(id, amount, paidDate) {
+  const p = payments.find(x => x.id === id);
+  if (!p) return;
+  const inst = p.instTotal ? { instNo: (+p.instPaid || 0) + 1, instTotal: +p.instTotal } : {};
+  await save('history', {
+    id: db.uid(), paymentId: p.id, name: p.name, category: p.category, currency: p.currency,
+    amount: +amount, paidDate, dueDate: p.dueDate, ...inst,
+  });
+  const next = { ...p, updatedAt: Date.now() };
+  if (p.instTotal) next.instPaid = (+p.instPaid || 0) + 1;
+  const finished = p.instTotal && next.instPaid >= +p.instTotal;
+  const nextDue = D.nextDue(p.dueDate, p.recurrence, p.anchorDay);
+  if (nextDue && !finished) next.dueDate = nextDue;
+  else next.active = false;
+  await save('payments', next);
+  await load();
+  toast(next.active ? `Ödendi. Sonraki: ${D.human(next.dueDate)}` : 'Ödendi ve tamamlandı');
+}
+
+async function deletePayment(id) {
+  const row = await db.softDelete('payments', id);
+  if (row) sync.push('payments', row);
+  await load();
+}
+
+async function undoHistory(id) {
+  const h = history.find(x => x.id === id);
+  if (!h || !confirm(`"${h.name}" ödeme kaydı silinsin mi? Ödemenin son günü geri alınır.`)) return;
+  const row = await db.softDelete('history', id);
+  if (row) sync.push('history', row);
+  const p = payments.find(x => x.id === h.paymentId);
+  if (p) {
+    const back = { ...p, dueDate: h.dueDate, active: true };
+    if (h.instNo) back.instPaid = h.instNo - 1;
+    await save('payments', back);
+  }
+  await load();
+}
+
+// ---------- Görünümler ----------
+const REC = { weekly: 'Haftalık', monthly: 'Aylık', quarterly: '3 ayda bir', yearly: 'Yıllık' };
+const monthShort = new Intl.DateTimeFormat('tr-TR', { month: 'short' });
+const monthLong = new Intl.DateTimeFormat('tr-TR', { month: 'long' });
+const weekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'long' });
+
+function urgency(p) {
+  if (p.active === false) return 'done';
+  const d = D.daysUntil(p.dueDate);
+  return d < 0 ? 'overdue' : d <= (p.remindDays ?? settings.remind) ? 'soon' : '';
+}
+
+function dateChip(iso) {
+  const d = D.parse(iso);
+  return `<span class="date-chip" aria-hidden="true"><span class="m">${monthShort.format(d)}</span><span class="d">${d.getDate()}</span></span>`;
+}
+
+function paymentItem(p) {
+  const u = urgency(p);
+  const tags = [
+    p.category && `<span class="tag">${esc(p.category)}</span>`,
+    p.recurrence && p.recurrence !== 'none' && `<span class="tag">${REC[p.recurrence]}</span>`,
+    p.instTotal && `<span class="tag">${(+p.instPaid || 0)}/${p.instTotal} taksit ödendi</span>`,
+  ].filter(Boolean).join('');
+  return `<li class="item ${u}">
+    ${dateChip(p.dueDate)}
+    <div class="main" data-edit="${p.id}" role="button" tabindex="0" aria-label="${esc(p.name)} düzenle">
+      <div class="title">${esc(p.name)}</div>
+      <div class="meta">${tags}</div>
+    </div>
+    <div class="side">
+      <div class="amount">${p.estimated ? '~' : ''}${money(p.amount, p.currency)}</div>
+      <div class="due ${u}">${u === 'done' ? 'Tamamlandı' : D.relative(p.dueDate)}</div>
+    </div>
+    ${u !== 'done' ? `<button class="paybtn" data-pay="${p.id}" aria-label="${esc(p.name)} ödendi olarak işaretle">Ödedim</button>` : ''}
+  </li>`;
+}
+
+function renderLeaf(sorted) {
+  const leaf = $('#leaf');
+  const next = sorted[0];
+  if (!next) {
+    const t = new Date();
+    leaf.className = 'leaf calm';
+    leaf.innerHTML = `<div class="leaf-head"><span>${monthLong.format(t)}</span><span class="year">${t.getFullYear()}</span></div>
+      <div class="leaf-body"><div class="leaf-day">${t.getDate()}</div>
+      <div><div class="leaf-weekday">${weekday.format(t)}</div><div class="leaf-name">Bekleyen ödeme yok</div>
+      <div class="muted">İlk ödemeni ekle, son gününden önce sana haber vereyim.</div></div></div>`;
+    return;
+  }
+  const d = D.parse(next.dueDate);
+  const u = urgency(next);
+  const rest = sorted.length - 1;
+  leaf.className = `leaf ${u}`;
+  leaf.innerHTML = `<div class="leaf-head"><span>${monthLong.format(d)}</span><span class="year">${d.getFullYear()}</span></div>
+    <div class="leaf-body">
+      <div class="leaf-day">${d.getDate()}</div>
+      <div>
+        <div class="leaf-weekday">${weekday.format(d)}</div>
+        <div class="leaf-name">${esc(next.name)}</div>
+        <div class="leaf-amount">${next.estimated ? '~' : ''}${money(next.amount, next.currency)}</div>
+        <div class="leaf-when">${D.relative(next.dueDate)}</div>
+      </div>
+    </div>
+    <div class="leaf-foot">
+      <span class="more">${rest > 0 ? `Sonra ${rest} ödeme daha var` : 'Sıradaki tek ödeme bu'}</span>
+      <button class="btn ghost" data-edit="${next.id}">Düzenle</button>
+      <button class="btn" data-pay="${next.id}">Ödedim</button>
+    </div>`;
+}
+
+function renderDashboard() {
+  const active = payments.filter(p => p.active !== false);
+  const today = D.today();
+  const month = today.slice(0, 7);
+  const overdue = active.filter(p => D.daysUntil(p.dueDate) < 0);
+  const week = active.filter(p => { const d = D.daysUntil(p.dueDate); return d >= 0 && d <= 7; });
+  const monthLeft = active.filter(p => p.dueDate.slice(0, 7) <= month);
+  const paidMonth = history.filter(h => h.paidDate.slice(0, 7) === month);
+
+  $('#statOverdue').textContent = overdue.length; $('#statOverdueSum').textContent = sumText(overdue);
+  $('#statWeek').textContent = week.length; $('#statWeekSum').textContent = sumText(week);
+  $('#statMonth').textContent = monthLeft.length; $('#statMonthSum').textContent = sumText(monthLeft);
+  $('#statPaid').textContent = paidMonth.length; $('#statPaidSum').textContent = sumText(paidMonth);
+
+  const sorted = active.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  renderLeaf(sorted);
+  const upcoming = sorted.slice(1, 9);
+  $('#upcomingList').innerHTML = upcoming.length ? upcoming.map(p => paymentItem(p)).join('')
+    : `<li class="empty">${sorted.length ? 'Başka bekleyen ödeme yok.' : 'Kira, fatura, kart: aklındaki ilk ödemeyi ekleyerek başla.'}</li>`;
+
+  // Kategori grafiği: bu ay ödenen + bu ay vadesi gelen (varsayılan para biriminde)
+  const cur = settings.currency;
+  const byCat = {};
+  [...paidMonth, ...monthLeft].filter(r => (r.currency || 'TRY') === cur)
+    .forEach(r => { const c = r.category || 'Diğer'; byCat[c] = (byCat[c] || 0) + (+r.amount || 0); });
+  const entries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...entries.map(e => e[1]));
+  $('#categoryChart').innerHTML = entries.length ? entries.map(([c, v]) => `
+    <div class="bar"><span>${esc(c)}</span><div class="track"><div class="fill" style="width:${(v / max * 100).toFixed(1)}%"></div></div><span>${money(v, cur)}</span></div>`).join('')
+    : `<p class="muted small">Bu ay için ${cur} cinsinden kayıt yok.</p>`;
+
+  $('#notifHint').classList.toggle('hidden', !('Notification' in window) || Notification.permission === 'granted');
+}
+
+function renderPayments() {
+  const q = $('#searchInput').value.trim().toLocaleLowerCase('tr');
+  const f = $('#filterSelect').value;
+  const rows = payments
+    .filter(p => f === 'all' || (f === 'active' ? p.active !== false : p.active === false))
+    .filter(p => !q || `${p.name} ${p.category} ${p.note}`.toLocaleLowerCase('tr').includes(q))
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  $('#paymentList').innerHTML = rows.length ? rows.map(p => paymentItem(p)).join('') : `<li class="empty">Bu filtreyle eşleşen ödeme yok.</li>`;
+}
+
+function renderHistory() {
+  const m = $('#historyMonth').value;
+  const rows = history.filter(h => !m || h.paidDate.startsWith(m)).sort((a, b) => b.paidDate.localeCompare(a.paidDate));
+  $('#historyTotal').textContent = rows.length ? `Toplam: ${sumText(rows)}` : '';
+  $('#historyList').innerHTML = rows.length ? rows.map(h => `
+    <li class="item">
+      ${dateChip(h.paidDate)}
+      <div class="main"><div class="title">${esc(h.name)}</div>
+        <div class="meta">${h.category ? `<span class="tag">${esc(h.category)}</span>` : ''}${h.instNo ? `<span class="tag">${h.instNo}. taksit</span>` : ''}<span class="tag">son gün ${D.human(h.dueDate)}</span></div></div>
+      <div class="side"><div class="amount">${money(h.amount, h.currency)}</div></div>
+      <button class="paybtn undo" data-undo="${h.id}" aria-label="${esc(h.name)} ödemesini geri al">Geri al</button>
+    </li>`).join('') : `<li class="empty">Bu ay henüz bir ödemeyi işaretlemedin.</li>`;
+}
+
+function render() { renderDashboard(); renderPayments(); renderHistory(); }
+
+// ---------- Formlar ----------
+function fillCategories(select, value) {
+  const cats = settings.categories;
+  if (value && !cats.includes(value)) cats.push(value);
+  select.innerHTML = cats.map(c => `<option ${c === value ? 'selected' : ''}>${esc(c)}</option>`).join('');
+}
+
+function openForm(p) {
+  const f = $('#paymentForm');
+  f.reset();
+  $('#formTitle').textContent = p ? 'Ödemeyi düzenle' : 'Yeni ödeme';
+  $('#deleteBtn').classList.toggle('hidden', !p);
+  fillCategories(f.category, p?.category);
+  const v = p || { currency: settings.currency, remindDays: settings.remind, recurrence: 'monthly', dueDate: D.today() };
+  for (const k of ['id', 'name', 'amount', 'currency', 'dueDate', 'recurrence', 'remindDays', 'instTotal', 'instPaid', 'note']) {
+    if (f[k] && v[k] != null) f[k].value = v[k];
+  }
+  f.estimated.checked = !!v.estimated;
+  $('#paymentDialog').showModal();
+}
+
+$('#paymentForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  const data = {
+    id: f.id.value || undefined, name: f.name.value.trim(), amount: +f.amount.value, currency: f.currency.value,
+    estimated: f.estimated.checked, dueDate: f.dueDate.value, recurrence: f.recurrence.value, category: f.category.value,
+    remindDays: f.remindDays.value === '' ? settings.remind : +f.remindDays.value,
+    instTotal: f.instTotal.value ? +f.instTotal.value : null, instPaid: f.instPaid.value ? +f.instPaid.value : 0,
+    note: f.note.value.trim(),
+  };
+  if (data.instTotal && data.instPaid < data.instTotal) data.active = true;
+  if (!data.id) delete data.id;
+  await savePayment(data);
+  $('#paymentDialog').close();
+  toast('Kaydedildi');
+});
+$('#cancelBtn').onclick = () => $('#paymentDialog').close();
+$('#deleteBtn').onclick = async () => {
+  const id = $('#paymentForm').id.value;
+  if (id && confirm('Bu ödeme silinsin mi?')) { await deletePayment(id); $('#paymentDialog').close(); toast('Silindi'); }
+};
+
+function openPay(p) {
+  const f = $('#payForm');
+  f.id.value = p.id; f.amount.value = p.amount; f.paidDate.value = D.today();
+  $('#payInfo').textContent = `${p.name} · son gün ${D.human(p.dueDate)}${p.estimated ? ' · tahmini tutar, gerçeğini yaz' : ''}`;
+  $('#payDialog').showModal();
+}
+$('#payForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  await markPaid(f.id.value, f.amount.value, f.paidDate.value);
+  $('#payDialog').close();
+});
+$('#payCancelBtn').onclick = () => $('#payDialog').close();
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-edit],[data-pay],[data-undo],[data-view],[data-action]');
+  if (!t) return;
+  if (t.dataset.edit) openForm(payments.find(p => p.id === t.dataset.edit));
+  else if (t.dataset.pay) openPay(payments.find(p => p.id === t.dataset.pay));
+  else if (t.dataset.undo) undoHistory(t.dataset.undo);
+  else if (t.dataset.view) showView(t.dataset.view);
+  else if (t.dataset.action === 'enable-notif') enableNotifications();
+});
+$('#fab').onclick = () => openForm(null);
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-edit][role=button]')) { e.preventDefault(); e.target.click(); }
+});
+
+function showView(name) {
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
+  $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+  $('#fab').classList.toggle('hidden', name === 'settings' || name === 'history');
+  window.scrollTo(0, 0);
+}
+
+$('#searchInput').oninput = renderPayments;
+$('#filterSelect').onchange = renderPayments;
+$('#historyMonth').value = D.today().slice(0, 7);
+$('#historyMonth').onchange = renderHistory;
+
+// ---------- Ayarlar ekranı ----------
+function applyTheme() { document.documentElement.dataset.theme = settings.theme; }
+applyTheme();
+$('#themeSelect').value = settings.theme;
+$('#themeSelect').onchange = e => { localStorage.setItem('theme', e.target.value); applyTheme(); };
+$('#defaultCurrency').value = settings.currency;
+$('#defaultCurrency').onchange = e => { localStorage.setItem('currency', e.target.value); render(); };
+$('#defaultRemind').value = settings.remind;
+$('#defaultRemind').onchange = e => localStorage.setItem('remind', e.target.value);
+$('#categoriesInput').value = settings.categories.join(', ');
+$('#categoriesInput').onchange = e => {
+  const list = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
+  localStorage.setItem('categories', JSON.stringify(list.length ? list : DEFAULT_CATS));
+};
+
+// Yedekleme
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('#exportJsonBtn').onclick = async () => {
+  const data = { app: 'odebil', version: 1, exportedAt: new Date().toISOString(),
+    payments: await db.getAll('payments', true), history: await db.getAll('history', true) };
+  download(`odebil-yedek-${D.today()}.json`, JSON.stringify(data, null, 2), 'application/json');
+};
+$('#exportCsvBtn').onclick = () => {
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [['Ad', 'Kategori', 'Tutar', 'Para birimi', 'Son gün', 'Ödeme tarihi'].join(';'),
+    ...history.map(h => [h.name, h.category, String(h.amount).replace('.', ','), h.currency, h.dueDate, h.paidDate].map(q).join(';'))];
+  download(`odebil-gecmis-${D.today()}.csv`, '﻿' + lines.join('\n'), 'text/csv');
+};
+$('#importInput').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    let n = 0;
+    for (const store of db.STORES) {
+      for (const r of data[store] || []) {
+        const cur = await db.get(store, r.id);
+        if (!cur || (r.updatedAt || 0) > (cur.updatedAt || 0)) { await db.put(store, r); sync.push(store, r); n++; }
+      }
+    }
+    await load(); toast(`${n} kayıt içe aktarıldı`);
+  } catch (err) { toast('Dosya okunamadı: ' + err.message); }
+  e.target.value = '';
+};
+
+// ---------- Bildirimler ----------
+let swReg = null;
+
+function notifStatusText() {
+  if (!('Notification' in window)) return 'Bu tarayıcı bildirimleri desteklemiyor.';
+  const p = Notification.permission;
+  const base = p === 'granted' ? 'Bildirimler açık.' : p === 'denied' ? 'Bildirimler tarayıcı ayarlarından engellenmiş.' : 'Bildirim izni verilmedi.';
+  const standalone = matchMedia('(display-mode: standalone)').matches;
+  return base + (standalone ? '' : ' Android\'de en iyi sonuç için uygulamayı ana ekrana ekle.');
+}
+
+async function enableNotifications() {
+  if (!('Notification' in window)) return toast('Bildirim desteklenmiyor');
+  const p = await Notification.requestPermission();
+  $('#notifStatus').textContent = notifStatusText();
+  if (p === 'granted') {
+    await registerPeriodic();
+    checkReminders(true);
+    toast('Bildirimler açıldı');
+  }
+  renderDashboard();
+}
+
+async function registerPeriodic() {
+  try {
+    if (swReg && 'periodicSync' in swReg) {
+      const st = await navigator.permissions.query({ name: 'periodic-background-sync' });
+      if (st.state === 'granted') await swReg.periodicSync.register('reminders', { minInterval: 12 * 3600 * 1000 });
+    }
+  } catch (e) { console.info('Periyodik senkron yok', e); }
+}
+
+async function checkReminders(force = false) {
+  if (!swReg || !('Notification' in window) || Notification.permission !== 'granted') return;
+  try { await window.ReminderCore.run(swReg, { force }); } catch (e) { console.warn(e); }
+}
+
+$('#testNotifBtn').onclick = async () => {
+  if (Notification.permission !== 'granted') return enableNotifications();
+  await swReg?.showNotification('ÖdeBil test bildirimi', { body: 'Bildirimler çalışıyor 🎉', icon: 'icons/icon-192.png' });
+};
+db.getMeta('notifHour').then(v => { if (v) $('#notifHour').value = v; });
+$('#notifHour').onchange = e => db.setMeta('notifHour', e.target.value);
+
+// ---------- Bulut ----------
+function setSyncStatus(state, msg) {
+  const badge = $('#syncBadge');
+  const u = sync.currentUser();
+  const map = {
+    off: ['Cihazda', 'Bağlı değil, kayıtlar yalnızca bu cihazda. Bağlamak için aşağıdaki Firebase ayarlarını doldur.'],
+    'signed-out': ['Cihazda', 'Firebase hazır. Senkron için giriş yap.'],
+    syncing: ['Senkronlanıyor…', 'Senkronlanıyor…'],
+    synced: ['☁ Senkron', `${u?.email || ''} ile senkron. Son: ${new Date().toLocaleTimeString('tr-TR')}`],
+    error: ['⚠ Senkron hatası', `Hata: ${msg || ''}`],
+  };
+  const [b, s] = map[state] || map.off;
+  badge.textContent = b; $('#cloudStatus').textContent = s;
+  $('#loginBtn').classList.toggle('hidden', !!u || !sync.isConfigured());
+  $('#logoutBtn').classList.toggle('hidden', !u);
+  $('#syncNowBtn').classList.toggle('hidden', !u);
+}
+
+$('#loginBtn').onclick = async () => {
+  if (!sync.isConfigured()) { toast('Önce Firebase ayarlarını gir'); $('details').open = true; return; }
+  try { await sync.signIn(); } catch (e) { toast('Giriş başarısız: ' + (e.code || e.message)); }
+};
+$('#logoutBtn').onclick = async () => { await sync.signOut(); toast('Çıkış yapıldı. Kayıtlar cihazda kalır.'); };
+$('#syncNowBtn').onclick = () => sync.fullSync();
+$('#fbConfigInput').value = localStorage.getItem('fbConfig') || '';
+$('#saveFbConfigBtn').onclick = () => {
+  try { sync.saveConfig($('#fbConfigInput').value); toast('Kaydedildi, yeniden yükleniyor'); setTimeout(() => location.reload(), 800); }
+  catch (e) { toast('Geçersiz yapılandırma: ' + e.message); }
+};
+
+// ---------- Başlat ----------
+(async function start() {
+  if ('serviceWorker' in navigator) {
+    try { swReg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; swReg = await navigator.serviceWorker.getRegistration(); }
+    catch (e) { console.warn('SW kaydedilemedi', e); }
+  }
+  $('#notifStatus').textContent = notifStatusText();
+  await load();
+  setSyncStatus(sync.isConfigured() ? 'signed-out' : 'off');
+  sync.init({ onChange: load, onStatus: setSyncStatus });
+  await registerPeriodic();
+  checkReminders();
+  setInterval(checkReminders, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { load(); checkReminders(); if (sync.currentUser()) sync.fullSync(); }
+  });
+})();

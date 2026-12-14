@@ -1,0 +1,147 @@
+// Bulut senkronu: Firebase Auth (Google) + Firestore.
+// Veri yolu: users/{uid}/{payments|history}/{id}. Çakışmada en son güncellenen (updatedAt) kazanır.
+import * as local from './db.js';
+
+const FB_VERSION = '13.5.0';
+const CDN = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
+
+let fb = null;        // { app, auth, db, mods }
+let user = null;
+let unsubs = [];
+let onChange = () => {};
+let onStatus = () => {};
+
+export function getConfig() {
+  if (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey) return window.FIREBASE_CONFIG;
+  try { return JSON.parse(localStorage.getItem('fbConfig') || 'null'); } catch { return null; }
+}
+export function saveConfig(text) {
+  const cfg = parseConfig(text);
+  localStorage.setItem('fbConfig', JSON.stringify(cfg));
+  return cfg;
+}
+// Hem JSON'u hem de Firebase konsolundaki "const firebaseConfig = {...}" metnini kabul eder.
+function parseConfig(text) {
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('Yapılandırma bulunamadı');
+  let body = m[0];
+  try { return JSON.parse(body); } catch {}
+  body = body.replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g, '$1"$2":').replace(/'/g, '"').replace(/,\s*}/g, '}');
+  const cfg = JSON.parse(body);
+  if (!cfg.apiKey || !cfg.projectId) throw new Error('apiKey ve projectId gerekli');
+  return cfg;
+}
+
+export const isConfigured = () => !!getConfig();
+export const currentUser = () => user;
+
+async function load() {
+  if (fb) return fb;
+  const cfg = getConfig();
+  if (!cfg) throw new Error('Firebase ayarları girilmemiş');
+  const [appM, authM, fsM] = await Promise.all([
+    import(`${CDN}/firebase-app.js`),
+    import(`${CDN}/firebase-auth.js`),
+    import(`${CDN}/firebase-firestore.js`),
+  ]);
+  const app = appM.initializeApp(cfg);
+  fb = { app, auth: authM.getAuth(app), db: fsM.getFirestore(app), authM, fsM };
+  return fb;
+}
+
+export async function init(handlers) {
+  onChange = handlers.onChange || onChange;
+  onStatus = handlers.onStatus || onStatus;
+  if (!isConfigured()) { onStatus('off'); return; }
+  try {
+    const { auth, authM } = await load();
+    authM.getRedirectResult(auth).catch(() => {});
+    authM.onAuthStateChanged(auth, async u => {
+      user = u;
+      stopListening();
+      if (u) { await fullSync(); listen(); } else onStatus('signed-out');
+    });
+  } catch (e) {
+    console.warn('Firebase yüklenemedi', e);
+    onStatus('error', e.message);
+  }
+}
+
+export async function signIn() {
+  const { auth, authM } = await load();
+  const provider = new authM.GoogleAuthProvider();
+  try {
+    await authM.signInWithPopup(auth, provider);
+  } catch (e) {
+    if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment'].includes(e.code)) {
+      await authM.signInWithRedirect(auth, provider);
+    } else throw e;
+  }
+}
+
+export async function signOut() {
+  if (!fb) return;
+  stopListening();
+  await fb.authM.signOut(fb.auth);
+}
+
+const clean = row => JSON.parse(JSON.stringify(row)); // Firestore undefined kabul etmez
+const col = store => fb.fsM.collection(fb.db, 'users', user.uid, store);
+
+/** Yerel bir değişikliği buluta gönderir (giriş yapılmışsa). Çevrimdışıysa bir sonraki tam senkronda gider. */
+export async function push(store, row) {
+  if (!user) return;
+  try {
+    await fb.fsM.setDoc(fb.fsM.doc(col(store), row.id), clean(row));
+  } catch (e) { console.warn('Gönderilemedi, sonra denenecek', e); }
+}
+
+export async function fullSync() {
+  if (!user) return;
+  onStatus('syncing');
+  try {
+    for (const store of local.STORES) {
+      const snap = await fb.fsM.getDocs(col(store));
+      const remote = new Map(snap.docs.map(d => [d.id, d.data()]));
+      const mine = new Map((await local.getAll(store, true)).map(r => [r.id, r]));
+      const toLocal = [];
+      let batch = fb.fsM.writeBatch(fb.db), n = 0;
+      for (const [id, r] of remote) {
+        const l = mine.get(id);
+        if (!l || (r.updatedAt || 0) > (l.updatedAt || 0)) toLocal.push(r);
+      }
+      for (const [id, l] of mine) {
+        const r = remote.get(id);
+        if (!r || (l.updatedAt || 0) > (r.updatedAt || 0)) {
+          batch.set(fb.fsM.doc(col(store), id), clean(l));
+          if (++n === 450) { await batch.commit(); batch = fb.fsM.writeBatch(fb.db); n = 0; }
+        }
+      }
+      if (n) await batch.commit();
+      if (toLocal.length) await local.putMany(store, toLocal);
+    }
+    await local.setMeta('lastSync', Date.now());
+    onStatus('synced');
+    onChange();
+  } catch (e) {
+    console.warn('Senkron hatası', e);
+    onStatus('error', e.message);
+  }
+}
+
+function listen() {
+  for (const store of local.STORES) {
+    unsubs.push(fb.fsM.onSnapshot(col(store), async snap => {
+      const changed = [];
+      for (const ch of snap.docChanges()) {
+        if (ch.doc.metadata.hasPendingWrites) continue;
+        const r = ch.doc.data();
+        const l = await local.get(store, r.id);
+        if (!l || (r.updatedAt || 0) > (l.updatedAt || 0)) changed.push(r);
+      }
+      if (changed.length) { await local.putMany(store, changed); onChange(); }
+    }, e => onStatus('error', e.message)));
+  }
+}
+
+function stopListening() { unsubs.forEach(u => u()); unsubs = []; }
