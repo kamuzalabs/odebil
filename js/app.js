@@ -297,7 +297,6 @@ document.addEventListener('keydown', e => {
 function showView(name) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
   $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
-  $('#fab').classList.toggle('hidden', name === 'settings' || name === 'history');
   window.scrollTo(0, 0);
 }
 

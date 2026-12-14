@@ -191,17 +191,9 @@ textarea { resize: vertical; }
 details { margin-top: 12px; }
 summary { cursor: pointer; font-weight: 600; }
 
-/* Ekle düğmesi */
-.fab {
-  position: fixed; right: max(18px, calc(50% - 322px)); bottom: calc(88px + env(safe-area-inset-bottom));
-  height: 56px; padding: 0 22px 0 18px; border-radius: 28px; border: 0;
-  background: var(--red); color: var(--on-red); font: 700 1rem var(--display);
-  box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--red) 70%, transparent); cursor: pointer; z-index: 6;
-}
-
 /* Alt sekmeler */
 .tabbar {
-  position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(4, 1fr);
+  position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--leaf); border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom); z-index: 6;
 }
 .tabbar button {
@@ -210,6 +202,15 @@ summary { cursor: pointer; font-weight: 600; }
 }
 .tabbar svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar button.active { color: var(--ink); font-weight: 700; }
+/* Ortadaki "Ekle": şeritten hafifçe taşan kırmızı daire */
+.tabbar .tab-add { color: var(--ink); font-weight: 600; padding-top: 0; }
+.tabbar .tab-add .plus {
+  width: 52px; height: 52px; margin-top: -18px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--red); color: var(--on-red); border: 4px solid var(--leaf);
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--red) 70%, transparent);
+}
+.tabbar .tab-add .plus svg { width: 24px; height: 24px; stroke-width: 2.6; }
+.tabbar .tab-add:active .plus { transform: scale(.94); }
 .tabbar button.active::before { content: ""; position: absolute; top: 0; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--red); }
 
 /* Diyaloglar: telefonda alttan açılan sayfa */
@@ -224,7 +225,7 @@ dialog::backdrop { background: rgba(15, 23, 38, .5); }
 dialog h3 { font-size: 1.3rem; }
 
 .toast {
-  position: fixed; left: 50%; bottom: calc(156px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); opacity: 0;
+  position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); opacity: 0;
   transition: opacity .2s, transform .2s; background: var(--ink); color: var(--leaf); padding: 10px 16px; border-radius: 10px;
   pointer-events: none; z-index: 20; max-width: 90vw; font-weight: 500;
 }
