@@ -117,7 +117,7 @@
           <label class="btn ghost">JSON içe aktar<input id="importInput" type="file" accept="application/json" hidden></label>
         </div>
       </div>
-      <p class="muted small center">Sürüm 1.0.3</p>
+      <p class="muted small center">Sürüm 1.1.0</p>
     </section>
   </main>
 
@@ -140,6 +140,15 @@
         <label class="field">Para birimi<select name="currency"><option>TRY</option><option>USD</option><option>EUR</option><option>GBP</option></select></label>
       </div>
       <label class="check"><input type="checkbox" name="estimated"> Tutar tahmini (fatura gibi değişken)</label>
+      <label class="check"><input type="checkbox" name="partial"> Kısmi ödeme yapılabilir (kredi kartı gibi)</label>
+      <div id="partialFields" class="partial-box hidden">
+        <div class="grid2">
+          <label class="field">Asgari ödeme oranı (%)<input name="minRate" type="number" step="0.1" min="0" max="100" inputmode="decimal" placeholder="ör. 20"></label>
+          <label class="field">Aylık faiz (%)<input name="interest" type="number" step="0.01" min="0" max="20" inputmode="decimal" placeholder="ör. 3,5"></label>
+        </div>
+        <label class="field">Önceki dönemden devreden borç<input name="carry" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0"></label>
+        <p class="muted small">Tutar bu dönemin ekstresidir. Ödenmeyen kısım, faiziyle birlikte sonraki döneme eklenir.</p>
+      </div>
       <div class="grid2">
         <label class="field">Son ödeme günü<input name="dueDate" type="date" required></label>
         <label class="field">Tekrar
@@ -180,6 +189,15 @@
         <label class="field">Ödenen tutar<input name="amount" type="number" step="0.01" min="0" required></label>
         <label class="field">Ödeme tarihi<input name="paidDate" type="date" required></label>
       </div>
+      <div id="payQuick" class="row hidden">
+        <button type="button" class="btn ghost" data-fill="full">Tamamı</button>
+        <button type="button" class="btn ghost" data-fill="min">Asgari</button>
+      </div>
+      <fieldset id="remainBox" class="remain hidden">
+        <legend id="remainText"></legend>
+        <label class="check"><input type="radio" name="remainMode" value="carry" checked> <span id="carryLabel">Sonraki döneme devret</span></label>
+        <label class="check"><input type="radio" name="remainMode" value="open"> Bu dönemde ödenecek olarak kalsın</label>
+      </fieldset>
       <div class="row end">
         <button type="button" id="payCancelBtn" class="btn ghost">Vazgeç</button>
         <button type="submit" class="btn">Ödendi</button>

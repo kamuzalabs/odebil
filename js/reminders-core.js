@@ -28,7 +28,10 @@
   }
 
   function text(x) {
-    const amt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: x.p.currency || 'TRY' }).format(x.p.amount || 0);
+    const fmt = v => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: x.p.currency || 'TRY' }).format(v || 0);
+    const total = Math.max(0, (+x.p.amount || 0) + (+x.p.carry || 0) - (+x.p.periodPaid || 0));
+    const min = x.p.minRate ? Math.max(0, ((+x.p.amount || 0) + (+x.p.carry || 0)) * x.p.minRate / 100 - (+x.p.periodPaid || 0)) : null;
+    const amt = fmt(total) + (min != null ? `, asgari ${fmt(min)}` : '');
     const when = x.days < 0 ? `${-x.days} gün gecikti` : x.days === 0 ? 'bugün son gün' : x.days === 1 ? 'yarın son gün' : `${x.days} gün kaldı`;
     return { title: `${x.p.name}: ${when}`, body: `${amt}${x.p.estimated ? ' (tahmini)' : ''}` };
   }

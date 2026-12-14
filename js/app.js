@@ -17,9 +17,15 @@ const settings = {
 
 const money = (v, cur = 'TRY') => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: cur }).format(v || 0);
 /** Farklı para birimlerini ayrı ayrı toplar: "1.200 ₺ + 50 $" */
-function sumText(rows, field = 'amount') {
+const r2 = v => Math.round((+v || 0) * 100) / 100;
+/** Bu dönem ödenmesi gereken kalan tutar: ekstre + devreden borç - bu dönem yapılan kısmi ödemeler. */
+const owed = p => p.paymentId ? +p.amount || 0 : r2(Math.max(0, (+p.amount || 0) + (+p.carry || 0) - (+p.periodPaid || 0)));
+/** Asgari ödeme tutarı (bu dönem ödenenler düşülmüş). */
+const minDue = p => p.minRate ? r2(Math.max(0, ((+p.amount || 0) + (+p.carry || 0)) * p.minRate / 100 - (+p.periodPaid || 0))) : null;
+
+function sumText(rows) {
   const by = {};
-  rows.forEach(r => { by[r.currency || 'TRY'] = (by[r.currency || 'TRY'] || 0) + (+r[field] || 0); });
+  rows.forEach(r => { by[r.currency || 'TRY'] = (by[r.currency || 'TRY'] || 0) + owed(r); });
   return Object.entries(by).map(([c, v]) => money(v, c)).join(' + ');
 }
 
@@ -51,23 +57,52 @@ async function savePayment(data) {
   await load();
 }
 
-async function markPaid(id, amount, paidDate) {
+/**
+ * Ödeme kaydeder. Tam ödemede dönem kapanır ve tarih ilerler.
+ * Kısmi ödemede mode='carry' ise kalan (faiziyle) sonraki döneme devreder, mode='open' ise bu dönemde kalır.
+ */
+async function markPaid(id, amount, paidDate, mode = 'carry') {
   const p = payments.find(x => x.id === id);
   if (!p) return;
-  const inst = p.instTotal ? { instNo: (+p.instPaid || 0) + 1, instTotal: +p.instTotal } : {};
+  amount = r2(amount);
+  const total = owed(p);
+  const remaining = r2(total - amount);
+  const partial = remaining > 0.009;
+  const canCarry = partial && D.nextDue(p.dueDate, p.recurrence, p.anchorDay);
+  if (partial && mode === 'carry' && !canCarry) mode = 'open';
+
+  // Geri alma için ödeme öncesi durumun anlık görüntüsü
+  const before = { dueDate: p.dueDate, active: p.active !== false, carry: p.carry || 0, periodPaid: p.periodPaid || 0, instPaid: p.instPaid || 0 };
+  const inst = p.instTotal && !partial ? { instNo: (+p.instPaid || 0) + 1, instTotal: +p.instTotal } : {};
   await save('history', {
     id: db.uid(), paymentId: p.id, name: p.name, category: p.category, currency: p.currency,
-    amount: +amount, paidDate, dueDate: p.dueDate, ...inst,
+    amount, paidDate, dueDate: p.dueDate, ...inst, before,
+    ...(partial ? { partial: true, remaining, remainMode: mode } : {}),
   });
+
   const next = { ...p, updatedAt: Date.now() };
-  if (p.instTotal) next.instPaid = (+p.instPaid || 0) + 1;
-  const finished = p.instTotal && next.instPaid >= +p.instTotal;
-  const nextDue = D.nextDue(p.dueDate, p.recurrence, p.anchorDay);
-  if (nextDue && !finished) next.dueDate = nextDue;
-  else next.active = false;
+  let msg;
+  if (partial && mode === 'open') {
+    next.periodPaid = r2((+p.periodPaid || 0) + amount);
+    msg = `Kısmi ödeme kaydedildi. Bu dönem kalan: ${money(remaining, p.currency)}`;
+  } else {
+    if (partial) {
+      next.carry = r2(remaining * (1 + (+p.interest || 0) / 100));
+    } else {
+      next.carry = 0;
+      if (p.instTotal) next.instPaid = (+p.instPaid || 0) + 1;
+    }
+    next.periodPaid = 0;
+    const finished = p.instTotal && next.instPaid >= +p.instTotal;
+    const nextDue = D.nextDue(p.dueDate, p.recurrence, p.anchorDay);
+    if (nextDue && !finished) next.dueDate = nextDue;
+    else next.active = false;
+    msg = partial ? `Kalan ${money(next.carry, p.currency)} ${D.human(next.dueDate)} dönemine devretti`
+      : next.active ? `Ödendi. Sonraki: ${D.human(next.dueDate)}` : 'Ödendi ve tamamlandı';
+  }
   await save('payments', next);
   await load();
-  toast(next.active ? `Ödendi. Sonraki: ${D.human(next.dueDate)}` : 'Ödendi ve tamamlandı');
+  toast(msg);
 }
 
 async function deletePayment(id) {
@@ -83,8 +118,8 @@ async function undoHistory(id) {
   if (row) sync.push('history', row);
   const p = payments.find(x => x.id === h.paymentId);
   if (p) {
-    const back = { ...p, dueDate: h.dueDate, active: true };
-    if (h.instNo) back.instPaid = h.instNo - 1;
+    const back = h.before ? { ...p, ...h.before } : { ...p, dueDate: h.dueDate, active: true };
+    if (!h.before && h.instNo) back.instPaid = h.instNo - 1;
     await save('payments', back);
   }
   await load();
@@ -102,6 +137,14 @@ function urgency(p) {
   return d < 0 ? 'overdue' : d <= (p.remindDays ?? settings.remind) ? 'soon' : '';
 }
 
+function partialTags(p) {
+  return [
+    +p.carry > 0 && `<span class="tag warn">${money(p.carry, p.currency)} devreden</span>`,
+    +p.periodPaid > 0 && `<span class="tag">${money(p.periodPaid, p.currency)} ödendi</span>`,
+    p.minRate && p.active !== false && (minDue(p) > 0 ? `<span class="tag">asgari ${money(minDue(p), p.currency)}</span>` : `<span class="tag">asgari ödendi</span>`),
+  ].filter(Boolean);
+}
+
 function dateChip(iso) {
   const d = D.parse(iso);
   return `<span class="date-chip" aria-hidden="true"><span class="m">${monthShort.format(d)}</span><span class="d">${d.getDate()}</span></span>`;
@@ -113,6 +156,7 @@ function paymentItem(p) {
     p.category && `<span class="tag">${esc(p.category)}</span>`,
     p.recurrence && p.recurrence !== 'none' && `<span class="tag">${REC[p.recurrence]}</span>`,
     p.instTotal && `<span class="tag">${(+p.instPaid || 0)}/${p.instTotal} taksit ödendi</span>`,
+    ...partialTags(p),
   ].filter(Boolean).join('');
   return `<li class="item ${u}">
     ${dateChip(p.dueDate)}
@@ -121,7 +165,7 @@ function paymentItem(p) {
       <div class="meta">${tags}</div>
     </div>
     <div class="side">
-      <div class="amount">${p.estimated ? '~' : ''}${money(p.amount, p.currency)}</div>
+      <div class="amount">${p.estimated ? '~' : ''}${money(owed(p), p.currency)}</div>
       <div class="due ${u}">${u === 'done' ? 'Tamamlandı' : D.relative(p.dueDate)}</div>
     </div>
     ${u !== 'done' ? `<button class="paybtn" data-pay="${p.id}" aria-label="${esc(p.name)} ödendi olarak işaretle">Ödedim</button>` : ''}
@@ -150,7 +194,8 @@ function renderLeaf(sorted) {
       <div>
         <div class="leaf-weekday">${weekday.format(d)}</div>
         <div class="leaf-name">${esc(next.name)}</div>
-        <div class="leaf-amount">${next.estimated ? '~' : ''}${money(next.amount, next.currency)}</div>
+        <div class="leaf-amount">${next.estimated ? '~' : ''}${money(owed(next), next.currency)}</div>
+        ${partialTags(next).length ? `<div class="meta small">${partialTags(next).join('')}</div>` : ''}
         <div class="leaf-when">${D.relative(next.dueDate)}</div>
       </div>
     </div>
@@ -185,7 +230,7 @@ function renderDashboard() {
   const cur = settings.currency;
   const byCat = {};
   [...paidMonth, ...monthLeft].filter(r => (r.currency || 'TRY') === cur)
-    .forEach(r => { const c = r.category || 'Diğer'; byCat[c] = (byCat[c] || 0) + (+r.amount || 0); });
+    .forEach(r => { const c = r.category || 'Diğer'; byCat[c] = (byCat[c] || 0) + owed(r); });
   const entries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...entries.map(e => e[1]));
   $('#categoryChart').innerHTML = entries.length ? entries.map(([c, v]) => `
@@ -213,7 +258,7 @@ function renderHistory() {
     <li class="item">
       ${dateChip(h.paidDate)}
       <div class="main"><div class="title">${esc(h.name)}</div>
-        <div class="meta">${h.category ? `<span class="tag">${esc(h.category)}</span>` : ''}${h.instNo ? `<span class="tag">${h.instNo}. taksit</span>` : ''}<span class="tag">son gün ${D.human(h.dueDate)}</span></div></div>
+        <div class="meta">${h.category ? `<span class="tag">${esc(h.category)}</span>` : ''}${h.instNo ? `<span class="tag">${h.instNo}. taksit</span>` : ''}${h.partial ? `<span class="tag warn">kısmi, ${money(h.remaining, h.currency)} ${h.remainMode === 'carry' ? 'devretti' : 'kaldı'}</span>` : ''}<span class="tag">son gün ${D.human(h.dueDate)}</span></div></div>
       <div class="side"><div class="amount">${money(h.amount, h.currency)}</div></div>
       <button class="paybtn undo" data-undo="${h.id}" aria-label="${esc(h.name)} ödemesini geri al">Geri al</button>
     </li>`).join('') : `<li class="empty">Bu ay henüz bir ödemeyi işaretlemedin.</li>`;
@@ -235,12 +280,14 @@ function openForm(p) {
   $('#deleteBtn').classList.toggle('hidden', !p);
   fillCategories(f.category, p?.category);
   const v = p || { currency: settings.currency, remindDays: settings.remind, recurrence: 'monthly', dueDate: D.today() };
-  for (const k of ['id', 'name', 'amount', 'currency', 'dueDate', 'recurrence', 'remindDays', 'instTotal', 'instPaid', 'note']) {
+  for (const k of ['id', 'name', 'amount', 'currency', 'dueDate', 'recurrence', 'remindDays', 'instTotal', 'instPaid', 'note', 'minRate', 'interest', 'carry']) {
     if (f[k] && v[k] != null) f[k].value = v[k];
   }
   // Gizli alanlar form.reset() ile temizlenmez; yeni ödemede eski id kalırsa önceki kaydın üzerine yazılır.
   f.id.value = p?.id || '';
   f.estimated.checked = !!v.estimated;
+  f.partial.checked = !!v.partial;
+  togglePartial();
   $('#paymentDialog').showModal();
 }
 
@@ -253,6 +300,10 @@ $('#paymentForm').addEventListener('submit', async e => {
     remindDays: f.remindDays.value === '' ? settings.remind : +f.remindDays.value,
     instTotal: f.instTotal.value ? +f.instTotal.value : null, instPaid: f.instPaid.value ? +f.instPaid.value : 0,
     note: f.note.value.trim(),
+    partial: f.partial.checked,
+    minRate: f.partial.checked && f.minRate.value ? +f.minRate.value : null,
+    interest: f.partial.checked && f.interest.value ? +f.interest.value : null,
+    carry: f.partial.checked && f.carry.value ? r2(f.carry.value) : 0,
   };
   if (data.instTotal && data.instPaid < data.instTotal) data.active = true;
   if (!data.id) delete data.id;
@@ -261,21 +312,62 @@ $('#paymentForm').addEventListener('submit', async e => {
   toast('Kaydedildi');
 });
 $('#cancelBtn').onclick = () => $('#paymentDialog').close();
+function togglePartial() { $('#partialFields').classList.toggle('hidden', !$('#paymentForm').partial.checked); }
+$('#paymentForm').partial.onchange = togglePartial;
+// Yeni ödemede kategori "Kredi kartı" seçilince kısmi ödeme seçeneğini aç
+$('#paymentForm').category.onchange = e => {
+  const f = $('#paymentForm');
+  if (!f.id.value && /kredi kart/i.test(e.target.value) && !f.partial.checked) {
+    f.partial.checked = true; if (!f.minRate.value) f.minRate.value = 20; togglePartial();
+  }
+};
 $('#deleteBtn').onclick = async () => {
   const id = $('#paymentForm').id.value;
   if (id && confirm('Bu ödeme silinsin mi?')) { await deletePayment(id); $('#paymentDialog').close(); toast('Silindi'); }
 };
 
+let payTarget = null;
 function openPay(p) {
+  payTarget = p;
   const f = $('#payForm');
-  f.id.value = p.id; f.amount.value = p.amount; f.paidDate.value = D.today();
-  $('#payInfo').textContent = `${p.name} · son gün ${D.human(p.dueDate)}${p.estimated ? ' · tahmini tutar, gerçeğini yaz' : ''}`;
+  f.id.value = p.id; f.amount.value = owed(p); f.paidDate.value = D.today();
+  const extra = [
+    +p.carry > 0 && `${money(p.carry, p.currency)} devreden dahil`,
+    +p.periodPaid > 0 && `${money(p.periodPaid, p.currency)} bu dönem ödendi`,
+    p.estimated && 'tahmini tutar, gerçeğini yaz',
+  ].filter(Boolean).join(', ');
+  $('#payInfo').textContent = `${p.name}, son gün ${D.human(p.dueDate)}${extra ? `. ${extra}` : ''}`;
+  $('#payQuick').classList.toggle('hidden', !p.partial);
+  const md = minDue(p);
+  $('#payQuick [data-fill=min]').classList.toggle('hidden', md == null);
+  if (md != null) $('#payQuick [data-fill=min]').textContent = `Asgari ${money(md, p.currency)}`;
+  $('#payQuick [data-fill=full]').textContent = `Tamamı ${money(owed(p), p.currency)}`;
+  f.remainMode.value = D.nextDue(p.dueDate, p.recurrence, p.anchorDay) ? 'carry' : 'open';
+  f.querySelector('[value=carry]').disabled = !D.nextDue(p.dueDate, p.recurrence, p.anchorDay);
+  updateRemain();
   $('#payDialog').showModal();
 }
+function updateRemain() {
+  const p = payTarget; if (!p) return;
+  const f = $('#payForm');
+  const remaining = r2(owed(p) - (+f.amount.value || 0));
+  const show = remaining > 0.009 && f.amount.value !== '';
+  $('#remainBox').classList.toggle('hidden', !show);
+  if (!show) return;
+  $('#remainText').textContent = `Kalan ${money(remaining, p.currency)} ne olsun?`;
+  const withInt = r2(remaining * (1 + (+p.interest || 0) / 100));
+  $('#carryLabel').textContent = +p.interest ? `Sonraki döneme devret (%${String(p.interest).replace('.', ',')} faizle ${money(withInt, p.currency)})` : 'Sonraki döneme devret';
+}
+$('#payForm').amount.addEventListener('input', updateRemain);
+$('#payQuick').addEventListener('click', e => {
+  const b = e.target.closest('[data-fill]'); if (!b || !payTarget) return;
+  $('#payForm').amount.value = b.dataset.fill === 'min' ? minDue(payTarget) : owed(payTarget);
+  updateRemain();
+});
 $('#payForm').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target;
-  await markPaid(f.id.value, f.amount.value, f.paidDate.value);
+  await markPaid(f.id.value, f.amount.value, f.paidDate.value, f.remainMode.value);
   $('#payDialog').close();
 });
 $('#payCancelBtn').onclick = () => $('#payDialog').close();
