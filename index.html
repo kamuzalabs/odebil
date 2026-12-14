@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b2a41">
+  <title>ÖdeBil</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="wordmark">ÖdeBil</h1>
+    <span id="syncBadge" class="badge" title="Senkron durumu">Cihazda</span>
+  </header>
+
+  <main>
+    <!-- ÖZET -->
+    <section id="view-dashboard" class="view active">
+      <article id="leaf" class="leaf" aria-live="polite"></article>
+      <dl class="summary">
+        <div class="s-overdue"><dt>Geciken</dt><dd><strong id="statOverdue">0</strong><small id="statOverdueSum"></small></dd></div>
+        <div class="s-week"><dt>7 gün içinde</dt><dd><strong id="statWeek">0</strong><small id="statWeekSum"></small></dd></div>
+        <div><dt>Bu ay kalan</dt><dd><strong id="statMonth">0</strong><small id="statMonthSum"></small></dd></div>
+        <div class="s-paid"><dt>Bu ay ödenen</dt><dd><strong id="statPaid">0</strong><small id="statPaidSum"></small></dd></div>
+      </dl>
+      <div id="notifHint" class="hint hidden">
+        Hatırlatma bildirimleri kapalı. <button class="link" data-action="enable-notif">Bildirimleri aç</button>
+      </div>
+      <h2>Sıradaki ödemeler</h2>
+      <ul id="upcomingList" class="list"></ul>
+      <h2>Bu ay nereye gidiyor</h2>
+      <div id="categoryChart" class="bars"></div>
+    </section>
+
+    <!-- ÖDEMELER -->
+    <section id="view-payments" class="view">
+      <div class="toolbar">
+        <input id="searchInput" type="search" placeholder="Ara…">
+        <select id="filterSelect">
+          <option value="active">Aktif</option>
+          <option value="done">Tamamlanan</option>
+          <option value="all">Tümü</option>
+        </select>
+      </div>
+      <ul id="paymentList" class="list"></ul>
+    </section>
+
+    <!-- GEÇMİŞ -->
+    <section id="view-history" class="view">
+      <div class="toolbar">
+        <input id="historyMonth" type="month">
+        <span id="historyTotal" class="muted"></span>
+      </div>
+      <ul id="historyList" class="list"></ul>
+    </section>
+
+    <!-- AYARLAR -->
+    <section id="view-settings" class="view">
+      <div class="card">
+        <h3>Bulut senkronu (Firebase)</h3>
+        <p id="cloudStatus" class="muted">Bağlı değil. Kayıtlar yalnızca bu cihazda.</p>
+        <div class="row">
+          <button id="loginBtn" class="btn">Google ile giriş yap</button>
+          <button id="logoutBtn" class="btn ghost hidden">Çıkış yap</button>
+          <button id="syncNowBtn" class="btn ghost hidden">Şimdi senkronla</button>
+        </div>
+        <details>
+          <summary>Firebase ayarları</summary>
+          <p class="muted small">Firebase konsolundaki web uygulaması yapılandırmasını (firebaseConfig) buraya yapıştır. README'de adım adım anlatılıyor. Depodaki <code>firebase-config.js</code> dosyasına da yazabilirsin.</p>
+          <textarea id="fbConfigInput" rows="7" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
+          <button id="saveFbConfigBtn" class="btn ghost">Kaydet</button>
+        </details>
+      </div>
+
+      <div class="card">
+        <h3>Bildirimler</h3>
+        <p id="notifStatus" class="muted"></p>
+        <div class="row">
+          <button class="btn" data-action="enable-notif">Bildirimlere izin ver</button>
+          <button id="testNotifBtn" class="btn ghost">Test bildirimi</button>
+        </div>
+        <label class="field">Bildirim saati (her gün)
+          <input id="notifHour" type="time" value="09:00">
+        </label>
+      </div>
+
+      <div class="card">
+        <h3>Görünüm ve varsayılanlar</h3>
+        <label class="field">Tema
+          <select id="themeSelect">
+            <option value="auto">Sistem</option>
+            <option value="light">Açık</option>
+            <option value="dark">Koyu</option>
+          </select>
+        </label>
+        <label class="field">Varsayılan para birimi
+          <select id="defaultCurrency">
+            <option>TRY</option><option>USD</option><option>EUR</option><option>GBP</option>
+          </select>
+        </label>
+        <label class="field">Varsayılan hatırlatma (gün önce)
+          <input id="defaultRemind" type="number" min="0" max="60" value="3">
+        </label>
+        <label class="field">Kategoriler (virgülle)
+          <input id="categoriesInput" type="text">
+        </label>
+      </div>
+
+      <div class="card">
+        <h3>Yedekleme</h3>
+        <div class="row">
+          <button id="exportJsonBtn" class="btn ghost">JSON dışa aktar</button>
+          <button id="exportCsvBtn" class="btn ghost">CSV dışa aktar</button>
+          <label class="btn ghost">JSON içe aktar<input id="importInput" type="file" accept="application/json" hidden></label>
+        </div>
+      </div>
+      <p class="muted small center">Sürüm 1.0.0</p>
+    </section>
+  </main>
+
+  <button id="fab" class="fab">+ Ödeme ekle</button>
+
+  <nav class="tabbar" aria-label="Bölümler">
+    <button data-view="dashboard" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Özet</button>
+    <button data-view="payments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Ödemeler</button>
+    <button data-view="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Geçmiş</button>
+    <button data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ayarlar</button>
+  </nav>
+
+  <!-- ÖDEME FORMU -->
+  <dialog id="paymentDialog">
+    <form id="paymentForm" method="dialog">
+      <h3 id="formTitle">Yeni ödeme</h3>
+      <input type="hidden" name="id">
+      <label class="field">Ad<input name="name" required maxlength="80" placeholder="ör. Elektrik faturası"></label>
+      <div class="grid2">
+        <label class="field">Tutar<input name="amount" type="number" step="0.01" min="0" inputmode="decimal" required></label>
+        <label class="field">Para birimi<select name="currency"><option>TRY</option><option>USD</option><option>EUR</option><option>GBP</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" name="estimated"> Tutar tahmini (fatura gibi değişken)</label>
+      <div class="grid2">
+        <label class="field">Son ödeme günü<input name="dueDate" type="date" required></label>
+        <label class="field">Tekrar
+          <select name="recurrence">
+            <option value="none">Tek seferlik</option>
+            <option value="weekly">Haftalık</option>
+            <option value="monthly" selected>Aylık</option>
+            <option value="quarterly">3 ayda bir</option>
+            <option value="yearly">Yıllık</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid2">
+        <label class="field">Kategori<select name="category"></select></label>
+        <label class="field">Kaç gün önce hatırlat<input name="remindDays" type="number" min="0" max="60"></label>
+      </div>
+      <div class="grid2">
+        <label class="field">Toplam taksit (ops.)<input name="instTotal" type="number" min="0" placeholder="ör. 12"></label>
+        <label class="field">Ödenen taksit<input name="instPaid" type="number" min="0" placeholder="0"></label>
+      </div>
+      <label class="field">Not<textarea name="note" rows="2" maxlength="500"></textarea></label>
+      <div class="row end">
+        <button type="button" id="deleteBtn" class="btn danger hidden">Sil</button>
+        <span class="spacer"></span>
+        <button type="button" id="cancelBtn" class="btn ghost">Vazgeç</button>
+        <button type="submit" class="btn">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ÖDENDİ FORMU -->
+  <dialog id="payDialog">
+    <form id="payForm" method="dialog">
+      <h3>Ödendi olarak işaretle</h3>
+      <p id="payInfo" class="muted"></p>
+      <input type="hidden" name="id">
+      <div class="grid2">
+        <label class="field">Ödenen tutar<input name="amount" type="number" step="0.01" min="0" required></label>
+        <label class="field">Ödeme tarihi<input name="paidDate" type="date" required></label>
+      </div>
+      <div class="row end">
+        <button type="button" id="payCancelBtn" class="btn ghost">Vazgeç</button>
+        <button type="submit" class="btn">Ödendi</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="firebase-config.js"></script>
+  <script src="js/reminders-core.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

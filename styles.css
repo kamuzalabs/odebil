@@ -1,0 +1,236 @@
+/* ÖdeBil — "takvim yaprağı" teması.
+   Fikir: duvar takvimi yaprağı. Kırmızı başlık şeridi, iri gün rakamı, mürekkep laciverti yazı.
+   Cesaret tek yerde: özet ekranındaki büyük yaprak. Gerisi sakin ve düzenli. */
+
+@font-face {
+  font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 800; font-display: swap;
+  src: url(fonts/bricolage-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 800; font-display: swap;
+  src: url(fonts/bricolage-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --paper: #f3f5f8;      /* sayfa */
+  --leaf: #ffffff;       /* yaprak / yüzey */
+  --ink: #1b2a41;        /* mürekkep laciverti */
+  --ink-soft: #5b6b82;   /* ikincil yazı */
+  --rule: #dfe4ec;       /* çizgiler */
+  --red: #d7263d;        /* takvim kırmızısı: gecikme ve başlık şeridi */
+  --amber: #b86e00;      /* yaklaşıyor */
+  --paid: #2f7d55;       /* ödendi */
+  --on-red: #ffffff;
+  --display: "Bricolage Grotesque", system-ui, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --r-leaf: 18px; --r-row: 12px; --r-ctl: 10px;
+}
+:root[data-theme="dark"] {
+  --paper: #0f1726; --leaf: #18233a; --ink: #e8edf5; --ink-soft: #9aa8bf; --rule: #2a3853;
+  --red: #ff5a6e; --amber: #f0b040; --paid: #5fd394; --on-red: #1a0508;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] {
+    --paper: #0f1726; --leaf: #18233a; --ink: #e8edf5; --ink-soft: #9aa8bf; --rule: #2a3853;
+    --red: #ff5a6e; --amber: #f0b040; --paid: #5fd394; --on-red: #1a0508;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 16px/1.45 var(--body); background: var(--paper); color: var(--ink);
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--display); letter-spacing: -0.01em; }
+h2 { font-size: 1.15rem; font-weight: 700; margin: 1.75rem 0 .65rem; }
+h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 .5rem; }
+.hidden { display: none !important; }
+.muted { color: var(--ink-soft); }
+.small { font-size: .85rem; }
+.center { text-align: center; }
+
+/* Üst çubuk */
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--rule);
+}
+.wordmark { margin: 0; font-size: 1.45rem; font-weight: 800; letter-spacing: -0.03em; }
+.badge { font-size: .78rem; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--rule); color: var(--ink-soft); background: var(--leaf); }
+
+main { max-width: 680px; margin: 0 auto; padding: 16px; }
+.view { display: none; }
+.view.active { display: block; }
+
+/* ---------- Takvim yaprağı (özetin kalbi) ---------- */
+.leaf {
+  background: var(--leaf); border-radius: var(--r-leaf); overflow: hidden;
+  box-shadow: 0 1px 0 var(--rule), 0 10px 30px -18px rgba(27, 42, 65, .45);
+  position: relative;
+}
+/* Yaprağın üstündeki koparma delikleri */
+.leaf::before {
+  content: ""; position: absolute; top: 7px; left: 50%; transform: translateX(-50%);
+  width: 120px; height: 8px;
+  background: radial-gradient(circle, var(--paper) 3.5px, transparent 4px) 0 0 / 20px 8px repeat-x;
+}
+.leaf-head {
+  background: var(--red); color: var(--on-red); padding: 22px 18px 10px;
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-family: var(--display); font-weight: 700; font-size: 1.05rem;
+}
+.leaf-head .year { font-weight: 500; opacity: .85; }
+.leaf.calm .leaf-head { background: var(--ink); color: var(--leaf); }
+.leaf-body { display: grid; grid-template-columns: auto 1fr; gap: 4px 18px; align-items: center; padding: 10px 18px 18px; }
+.leaf-day {
+  font-family: var(--display); font-weight: 800; font-size: clamp(5.5rem, 28vw, 8.5rem);
+  line-height: .9; letter-spacing: -0.06em; font-variant-numeric: tabular-nums;
+  font-variation-settings: "opsz" 96;
+}
+.leaf.overdue .leaf-day { color: var(--red); }
+.leaf-weekday { font-size: .95rem; color: var(--ink-soft); }
+.leaf-name { font-family: var(--display); font-size: 1.35rem; font-weight: 700; line-height: 1.15; margin: 2px 0; }
+.leaf-amount { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.leaf-when { font-weight: 600; margin-top: 4px; }
+.leaf.overdue .leaf-when { color: var(--red); }
+.leaf.soon .leaf-when { color: var(--amber); }
+.leaf-foot { display: flex; gap: 8px; align-items: center; padding: 12px 18px 16px; border-top: 1px dashed var(--rule); }
+.leaf-foot .more { color: var(--ink-soft); font-size: .9rem; flex: 1; }
+
+/* Özet şeridi */
+.summary { display: grid; grid-template-columns: repeat(2, 1fr); margin: 14px 0 0; border-top: 1px solid var(--rule); }
+@media (min-width: 560px) { .summary { grid-template-columns: repeat(4, 1fr); } }
+.summary > div { padding: 10px 4px 10px 0; border-bottom: 1px solid var(--rule); }
+.summary dt { font-size: .82rem; color: var(--ink-soft); }
+.summary dd { margin: 0; }
+.summary strong { font-family: var(--display); font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 6px; }
+.summary small { font-size: .82rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.summary .s-overdue strong { color: var(--red); }
+.summary .s-week strong { color: var(--amber); }
+.summary .s-paid strong { color: var(--paid); }
+
+.hint { margin-top: 14px; padding: 10px 12px; border-radius: var(--r-row); border: 1px dashed var(--amber); font-size: .92rem; }
+
+/* ---------- Ödeme satırları: solda küçük takvim yaprağı ---------- */
+.list { list-style: none; margin: 0; padding: 0; }
+.item { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.item:first-child { border-top: 1px solid var(--rule); }
+.date-chip {
+  width: 50px; flex-shrink: 0; text-align: center; border-radius: 8px; overflow: hidden;
+  background: var(--leaf); border: 1px solid var(--rule);
+}
+.date-chip .m { display: block; background: var(--ink); color: var(--leaf); font-size: .68rem; font-weight: 600; padding: 2px 0; }
+.date-chip .d { display: block; font-family: var(--display); font-weight: 800; font-size: 1.35rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.item.overdue .date-chip .m { background: var(--red); color: var(--on-red); }
+.item.overdue .date-chip .d { color: var(--red); }
+.item.done .date-chip { opacity: .5; }
+.item .main { flex: 1; min-width: 0; cursor: pointer; }
+.item .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .meta { font-size: .82rem; color: var(--ink-soft); margin-top: 1px; }
+.item .side { text-align: right; }
+.item .amount { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.due { font-size: .8rem; color: var(--ink-soft); }
+.due.overdue { color: var(--red); font-weight: 600; }
+.due.soon { color: var(--amber); font-weight: 600; }
+.tag { color: var(--ink-soft); }
+.tag + .tag::before { content: ", "; }
+.empty { text-align: center; color: var(--ink-soft); padding: 28px 8px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+
+/* Ödendi düğmesi: damga */
+.paybtn {
+  flex-shrink: 0; min-width: 44px; height: 44px; padding: 0 10px; border-radius: 22px;
+  border: 1.5px solid var(--paid); color: var(--paid); background: transparent;
+  font: 600 .85rem var(--body); cursor: pointer;
+}
+.paybtn:active { background: var(--paid); color: var(--leaf); }
+.paybtn.undo { border-color: var(--rule); color: var(--ink-soft); }
+
+/* Kategori çubukları */
+.bars { display: grid; gap: 8px; }
+.bar { display: grid; grid-template-columns: 7.5rem 1fr auto; gap: 10px; align-items: center; font-size: .88rem; }
+.bar span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .track { background: var(--rule); border-radius: 4px; height: 8px; overflow: hidden; }
+.bar .fill { background: var(--ink); height: 100%; border-radius: 4px; }
+.bar span:last-child { font-variant-numeric: tabular-nums; }
+
+/* ---------- Araç çubukları, ayarlar, formlar ---------- */
+.toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.toolbar input[type=search] { flex: 1; min-width: 160px; }
+.toolbar select, .toolbar input[type=month] { width: auto; }
+
+.card { background: var(--leaf); border-radius: var(--r-leaf); padding: 16px; margin-bottom: 12px; border: 1px solid var(--rule); }
+.card p { margin: 0 0 .4rem; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0 4px; }
+.row.end { justify-content: flex-end; }
+.spacer { flex: 1; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--ink-soft); margin: 10px 0; }
+.check { display: flex; gap: 8px; align-items: center; font-size: .92rem; margin: 4px 0; }
+.check input { width: auto; }
+input, select, textarea {
+  font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
+  border-radius: var(--r-ctl); padding: 10px 11px; width: 100%; min-height: 44px;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 18%, transparent); }
+textarea { resize: vertical; }
+#fbConfigInput { font: .82rem/1.4 ui-monospace, Menlo, Consolas, monospace; }
+
+.btn {
+  font: 600 .95rem var(--body); border: 1.5px solid var(--ink); border-radius: var(--r-ctl);
+  padding: 10px 16px; min-height: 44px; background: var(--ink); color: var(--leaf); cursor: pointer; display: inline-flex; align-items: center;
+}
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.danger { background: transparent; color: var(--red); border-color: var(--red); }
+.link { background: none; border: 0; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 0; }
+details { margin-top: 12px; }
+summary { cursor: pointer; font-weight: 600; }
+
+/* Ekle düğmesi */
+.fab {
+  position: fixed; right: max(18px, calc(50% - 322px)); bottom: calc(88px + env(safe-area-inset-bottom));
+  height: 56px; padding: 0 22px 0 18px; border-radius: 28px; border: 0;
+  background: var(--red); color: var(--on-red); font: 700 1rem var(--display);
+  box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--red) 70%, transparent); cursor: pointer; z-index: 6;
+}
+
+/* Alt sekmeler */
+.tabbar {
+  position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(4, 1fr);
+  background: var(--leaf); border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom); z-index: 6;
+}
+.tabbar button {
+  background: none; border: 0; padding: 10px 0 12px; color: var(--ink-soft); cursor: pointer;
+  font: 500 .8rem var(--body); display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative;
+}
+.tabbar svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar button.active { color: var(--ink); font-weight: 700; }
+.tabbar button.active::before { content: ""; position: absolute; top: 0; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--red); }
+
+/* Diyaloglar: telefonda alttan açılan sayfa */
+dialog {
+  border: 0; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); background: var(--leaf); color: var(--ink);
+  width: 100%; max-width: 560px; max-height: 92vh; margin: auto auto 0; border-radius: 20px 20px 0 0;
+}
+@media (min-width: 600px) { dialog { margin: auto; border-radius: 20px; } }
+dialog[open] { animation: rise .22s ease-out; }
+dialog::backdrop { background: rgba(15, 23, 38, .5); }
+@keyframes rise { from { transform: translateY(24px); opacity: .6; } }
+dialog h3 { font-size: 1.3rem; }
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(156px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); opacity: 0;
+  transition: opacity .2s, transform .2s; background: var(--ink); color: var(--leaf); padding: 10px 16px; border-radius: 10px;
+  pointer-events: none; z-index: 20; max-width: 90vw; font-weight: 500;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  dialog[open] { animation: none; }
+  .toast { transition: none; }
+}
