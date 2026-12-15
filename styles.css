@@ -283,3 +283,7 @@ dialog h3 { font-size: 1.3rem; }
 .name-opt:active, .name-opt:focus-visible { background: var(--rule); }
 .name-empty { margin: 0; padding: 12px; }
 #namePickBtn[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+/* Tutarı henüz girilmemiş ödeme */
+.amount.pending, .leaf-amount.pending { color: var(--amber); font-weight: 600; }
+.item .amount.pending { font-size: .9rem; }

@@ -33,7 +33,9 @@
     const min = x.p.minAmount != null ? Math.max(0, +x.p.minAmount - (+x.p.periodPaid || 0)) : x.p.minRate ? Math.max(0, ((+x.p.amount || 0) + (+x.p.carry || 0)) * x.p.minRate / 100 - (+x.p.periodPaid || 0)) : null;
     const amt = fmt(total) + (min != null ? `, asgari ${fmt(min)}` : '');
     const when = x.days < 0 ? `${-x.days} gün gecikti` : x.days === 0 ? 'bugün son gün' : x.days === 1 ? 'yarın son gün' : `${x.days} gün kaldı`;
-    return { title: `${x.p.name}: ${when}`, body: `${amt}${x.p.estimated ? ' (tahmini)' : ''}` };
+    const mode = x.p.amountMode || (x.p.estimated ? 'estimate' : x.p.partial ? 'unknown' : 'fixed');
+    if (x.p.amount == null && !(+x.p.carry > 0)) return { title: `${x.p.name}: ${when}`, body: 'Bu dönemin tutarı henüz girilmedi' };
+    return { title: `${x.p.name}: ${when}`, body: `${amt}${mode === 'estimate' ? ' (tahmini)' : ''}` };
   }
 
   /**
