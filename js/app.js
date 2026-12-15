@@ -14,6 +14,8 @@ const settings = {
   get theme() { return localStorage.getItem('theme') || 'auto'; },
   get currency() { return localStorage.getItem('currency') || 'TRY'; },
   get remind() { return +(localStorage.getItem('remind') ?? 3); },
+  get savedNames() { try { return JSON.parse(localStorage.getItem('savedNames')) || []; } catch { return []; } },
+  set savedNames(v) { localStorage.setItem('savedNames', JSON.stringify([...new Set(v.map(s => s.trim()).filter(Boolean))])); },
   get categories() { try { return JSON.parse(localStorage.getItem('categories')) || DEFAULT_CATS; } catch { return DEFAULT_CATS; } },
 };
 
@@ -292,6 +294,7 @@ function openForm(p) {
   f.partial.checked = !!v.partial;
   togglePartial();
   renderIconPicker(p ? iconKey(p) : 'tag');
+  renderNameHelpers();
   f.dataset.iconTouched = p?.icon ? '1' : '';
   $('#paymentDialog').showModal();
 }
@@ -331,6 +334,57 @@ function autoIcon() {
   const r = f.querySelector(`#iconPicker input[value="${k}"]`); if (r) r.checked = true;
 }
 $('#paymentForm').name.addEventListener('input', autoIcon);
+// ---- Kayıtlı adlar: formda hızlı seçim ----
+function renderNameHelpers() {
+  const saved = settings.savedNames;
+  const fromPayments = [...new Set(payments.map(p => p.name))].filter(n => !saved.includes(n));
+  $('#nameSuggestions').innerHTML = [...saved, ...fromPayments].map(n => `<option value="${esc(n)}">`).join('');
+  $('#savedNames').innerHTML = saved.map(n => `<button type="button" class="name-chip" data-name="${esc(n)}">${esc(n)}</button>`).join('');
+  $('#savedNames').classList.toggle('hidden', !saved.length);
+  updateSaveNameBtn();
+}
+function updateSaveNameBtn() {
+  const n = $('#paymentForm').name.value.trim();
+  const on = !!n && settings.savedNames.includes(n);
+  $('#saveNameBtn').classList.toggle('on', on);
+  $('#saveNameBtn').setAttribute('aria-pressed', on);
+}
+/** Seçilen ad daha önce kullanıldıysa (yeni ödemede) kategori, simge ve kart ayarlarını oradan al. */
+function applyNameDefaults(name) {
+  const f = $('#paymentForm');
+  if (f.id.value) return;
+  const prev = [...payments].filter(p => p.name === name).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  if (prev) {
+    fillCategories(f.category, prev.category);
+    f.currency.value = prev.currency || f.currency.value;
+    f.recurrence.value = prev.recurrence || f.recurrence.value;
+    if (prev.remindDays != null) f.remindDays.value = prev.remindDays;
+    f.partial.checked = !!prev.partial;
+    for (const k of ['minRate', 'interest']) f[k].value = prev[k] ?? '';
+    togglePartial();
+    const r = f.querySelector(`#iconPicker input[value="${iconKey(prev)}"]`); if (r) { r.checked = true; f.dataset.iconTouched = '1'; }
+  } else autoIcon();
+}
+$('#savedNames').addEventListener('click', e => {
+  const b = e.target.closest('[data-name]'); if (!b) return;
+  const f = $('#paymentForm');
+  f.name.value = b.dataset.name;
+  applyNameDefaults(b.dataset.name);
+  updateSaveNameBtn();
+  f.amount.focus();
+});
+$('#paymentForm').name.addEventListener('change', e => applyNameDefaults(e.target.value.trim()));
+$('#paymentForm').name.addEventListener('input', updateSaveNameBtn);
+$('#saveNameBtn').onclick = () => {
+  const n = $('#paymentForm').name.value.trim();
+  if (!n) { toast('Önce bir ad yaz'); return; }
+  const list = settings.savedNames;
+  settings.savedNames = list.includes(n) ? list.filter(x => x !== n) : [...list, n];
+  $('#savedNamesInput').value = settings.savedNames.join('\n');
+  renderNameHelpers();
+  toast(list.includes(n) ? 'Kayıtlı adlardan çıkarıldı' : 'Kayıtlı adlara eklendi');
+};
+
 function togglePartial() { $('#partialFields').classList.toggle('hidden', !$('#paymentForm').partial.checked); }
 $('#paymentForm').partial.onchange = togglePartial;
 // Yeni ödemede kategori "Kredi kartı" seçilince kısmi ödeme seçeneğini aç
@@ -492,6 +546,8 @@ $('#defaultCurrency').value = settings.currency;
 $('#defaultCurrency').onchange = e => { localStorage.setItem('currency', e.target.value); render(); };
 $('#defaultRemind').value = settings.remind;
 $('#defaultRemind').onchange = e => localStorage.setItem('remind', e.target.value);
+$('#savedNamesInput').value = settings.savedNames.join('\n');
+$('#savedNamesInput').onchange = e => { settings.savedNames = e.target.value.split('\n'); e.target.value = settings.savedNames.join('\n'); };
 $('#categoriesInput').value = settings.categories.join(', ');
 $('#categoriesInput').onchange = e => {
   const list = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
@@ -506,7 +562,8 @@ function download(name, text, type) {
 }
 $('#exportJsonBtn').onclick = async () => {
   const data = { app: 'odebil', version: 1, exportedAt: new Date().toISOString(),
-    payments: await db.getAll('payments', true), history: await db.getAll('history', true) };
+    payments: await db.getAll('payments', true), history: await db.getAll('history', true),
+    settings: { savedNames: settings.savedNames, categories: settings.categories } };
   download(`odebil-yedek-${D.today()}.json`, JSON.stringify(data, null, 2), 'application/json');
 };
 $('#exportCsvBtn').onclick = () => {
@@ -526,6 +583,7 @@ $('#importInput').onchange = async e => {
         if (!cur || (r.updatedAt || 0) > (cur.updatedAt || 0)) { await db.put(store, r); sync.push(store, r); n++; }
       }
     }
+    if (data.settings?.savedNames) { settings.savedNames = [...settings.savedNames, ...data.settings.savedNames]; $('#savedNamesInput').value = settings.savedNames.join('\n'); }
     await load(); toast(`${n} kayıt içe aktarıldı`);
   } catch (err) { toast('Dosya okunamadı: ' + err.message); }
   e.target.value = '';

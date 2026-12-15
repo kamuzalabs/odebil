@@ -269,3 +269,15 @@ dialog h3 { font-size: 1.3rem; }
 .item .meta { grid-area: meta; align-self: start; cursor: pointer; }
 .item .side { grid-area: side; align-self: start; }
 .item .paybtn { grid-area: act; align-self: center; }
+
+/* Kayıtlı adlar */
+.name-row { display: flex; gap: 6px; }
+.name-row input { flex: 1; }
+.icon-btn { padding: 0; width: 44px; justify-content: center; flex-shrink: 0; }
+.icon-btn .ico { margin: 0; width: 20px; height: 20px; }
+.icon-btn.on { background: var(--ink); }
+.icon-btn.on .ico { color: var(--leaf); fill: var(--leaf); }
+.name-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; margin-top: -4px; scrollbar-width: none; }
+.name-chips::-webkit-scrollbar { display: none; }
+.name-chip { flex-shrink: 0; font: 500 .85rem var(--body); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 99px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+.name-chip:active { background: var(--ink); color: var(--leaf); }
