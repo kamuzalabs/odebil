@@ -4,31 +4,67 @@ const DB_VERSION = 1;
 export const STORES = ['payments', 'history'];
 
 let dbPromise;
+/**
+ * Veritabanı bağlantısı. Android'de uygulama arka plana atılınca tarayıcı bağlantıyı kapatabilir
+ * ya da açma isteği takılı kalabilir; bu yüzden zaman aşımı, yeniden deneme ve kapanınca sıfırlama var.
+ */
+function openOnce(timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Veritabanı açılamadı (zaman aşımı)')), timeoutMs);
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+    };
+    req.onsuccess = () => {
+      clearTimeout(timer);
+      const db = req.result;
+      db.onclose = () => { dbPromise = null; };
+      db.onversionchange = () => { db.close(); dbPromise = null; };
+      resolve(db);
+    };
+    req.onerror = () => { clearTimeout(timer); reject(req.error); };
+    req.onblocked = () => console.warn('Veritabanı başka bir sekmede kilitli');
+  });
+}
 function open() {
   if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
+    dbPromise = (async () => {
+      let lastErr;
+      for (const ms of [3000, 5000, 8000]) {
+        try { return await openOnce(ms); } catch (e) { lastErr = e; }
+      }
+      throw lastErr;
+    })();
+    dbPromise.catch(() => { dbPromise = null; });
   }
   return dbPromise;
 }
 
-function tx(store, mode, fn) {
-  return open().then(db => new Promise((resolve, reject) => {
-    const t = db.transaction(store, mode);
+function runTx(db, store, mode, fn) {
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, mode); // bağlantı kapandıysa burada InvalidStateError fırlar
     const s = t.objectStore(store);
     let result;
     Promise.resolve(fn(s)).then(r => { result = r; });
     t.oncomplete = () => resolve(result);
     t.onerror = () => reject(t.error);
-  }));
+    t.onabort = () => reject(t.error || new Error('İşlem iptal edildi'));
+  });
+}
+
+async function tx(store, mode, fn) {
+  try {
+    return await runTx(await open(), store, mode, fn);
+  } catch (e) {
+    // Kapanmış bağlantı: bir kez yeniden bağlanıp tekrar dene
+    if (e && (e.name === 'InvalidStateError' || /closing|closed/i.test(e.message || ''))) {
+      dbPromise = null;
+      return runTx(await open(), store, mode, fn);
+    }
+    throw e;
+  }
 }
 
 const reqP = req => new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });

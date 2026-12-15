@@ -50,9 +50,17 @@ function toast(msg) {
 // ---------- Veri işlemleri ----------
 let payments = [], history = [];
 
+let loadedOnce = false;
 async function load() {
-  [payments, history] = await Promise.all([db.getAll('payments'), db.getAll('history')]);
-  render();
+  try {
+    [payments, history] = await Promise.all([db.getAll('payments'), db.getAll('history')]);
+    loadedOnce = true;
+    render();
+  } catch (e) {
+    console.warn('Veriler yüklenemedi', e);
+    toast('Veriler yüklenemedi, yeniden deneniyor…');
+    clearTimeout(load.retry); load.retry = setTimeout(load, 1500);
+  }
 }
 
 async function save(store, row) {
@@ -80,7 +88,7 @@ async function markPaid(id, amount, paidDate, mode = 'carry') {
   amount = r2(amount);
   const total = owed(p);
   const remaining = r2(total - amount);
-  const partial = remaining > 0.009 && !noAmount(p);
+  const partial = remaining > 0.009 && !(noAmount(p) && !(+p.carry > 0));
   const canCarry = partial && D.nextDue(p.dueDate, p.recurrence, p.anchorDay);
   if (partial && mode === 'carry' && !canCarry) mode = 'open';
 
@@ -712,19 +720,26 @@ $('#saveFbConfigBtn').onclick = () => {
 
 // ---------- Başlat ----------
 (async function start() {
-  if ('serviceWorker' in navigator) {
-    try { swReg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; swReg = await navigator.serviceWorker.getRegistration(); }
-    catch (e) { console.warn('SW kaydedilemedi', e); }
-  }
-  $('#notifStatus').textContent = notifStatusText();
+  // Önce veriyi göster; service worker kaydı ekranı bekletmesin.
   await load();
   handleShareTarget();
   setSyncStatus(sync.isConfigured() ? 'signed-out' : 'off');
   sync.init({ onChange: load, onStatus: setSyncStatus });
+  $('#notifStatus').textContent = notifStatusText();
+
+  if ('serviceWorker' in navigator) {
+    try {
+      swReg = await navigator.serviceWorker.register('sw.js');
+      swReg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(swReg), 5000))]);
+    } catch (e) { console.warn('SW kaydedilemedi', e); }
+  }
   await registerPeriodic();
   checkReminders();
   setInterval(checkReminders, 30 * 60 * 1000);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { load(); checkReminders(); if (sync.currentUser()) sync.fullSync(); }
-  });
+
+  // Arka plandan dönüşte (uygulama değiştirme, ekran kilidi, geri-ileri önbelleği) veriyi tazele
+  const refresh = () => { load(); checkReminders(); if (sync.currentUser()) sync.fullSync(); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
+  window.addEventListener('focus', () => { if (!loadedOnce) load(); });
 })();
