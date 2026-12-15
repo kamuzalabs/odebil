@@ -121,7 +121,7 @@
           <label class="btn ghost">JSON içe aktar<input id="importInput" type="file" accept="application/json" hidden></label>
         </div>
       </div>
-      <p class="muted small center">Sürüm 1.5.1</p>
+      <p class="muted small center">Sürüm 1.5.2</p>
     </section>
   </main>
 
@@ -136,7 +136,11 @@
   <!-- ÖDEME FORMU -->
   <dialog id="paymentDialog">
     <form id="paymentForm" method="dialog">
-      <h3 id="formTitle">Yeni ödeme</h3>
+      <div class="sheet-head">
+        <button type="button" id="cancelBtn" class="btn ghost icon-btn" aria-label="Vazgeç"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h3 id="formTitle">Yeni ödeme</h3>
+        <button type="submit" class="btn">Kaydet</button>
+      </div>
       <input type="hidden" name="id">
       <label class="field">Ad
         <span class="name-row">
@@ -191,11 +195,8 @@
         <label class="field">Ödenen taksit<input name="instPaid" type="number" min="0" placeholder="0"></label>
       </div>
       <label class="field">Not<textarea name="note" rows="2" maxlength="500"></textarea></label>
-      <div class="row end">
-        <button type="button" id="deleteBtn" class="btn danger hidden">Sil</button>
-        <span class="spacer"></span>
-        <button type="button" id="cancelBtn" class="btn ghost">Vazgeç</button>
-        <button type="submit" class="btn">Kaydet</button>
+      <div class="row">
+        <button type="button" id="deleteBtn" class="btn danger hidden">Bu ödemeyi sil</button>
       </div>
     </form>
   </dialog>
@@ -203,7 +204,11 @@
   <!-- ÖDENDİ FORMU -->
   <dialog id="payDialog">
     <form id="payForm" method="dialog">
-      <h3>Ödendi olarak işaretle</h3>
+      <div class="sheet-head">
+        <button type="button" id="payCancelBtn" class="btn ghost icon-btn" aria-label="Vazgeç"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h3>Ödendi olarak işaretle</h3>
+        <button type="submit" class="btn">Ödendi</button>
+      </div>
       <p id="payInfo" class="muted"></p>
       <input type="hidden" name="id">
       <div class="grid2">
@@ -219,17 +224,17 @@
         <label class="check"><input type="radio" name="remainMode" value="carry" checked> <span id="carryLabel">Sonraki döneme devret</span></label>
         <label class="check"><input type="radio" name="remainMode" value="open"> Bu dönemde ödenecek olarak kalsın</label>
       </fieldset>
-      <div class="row end">
-        <button type="button" id="payCancelBtn" class="btn ghost">Vazgeç</button>
-        <button type="submit" class="btn">Ödendi</button>
-      </div>
     </form>
   </dialog>
 
   <!-- EKSTREDEN GÜNCELLE -->
   <dialog id="stmtDialog">
     <form id="stmtForm" method="dialog">
-      <h3>Ekstreden güncelle</h3>
+      <div class="sheet-head">
+        <button type="button" id="stmtCancelBtn" class="btn ghost icon-btn" aria-label="Vazgeç"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h3>Ekstreden güncelle</h3>
+        <button type="submit" class="btn">Güncelle</button>
+      </div>
       <p class="muted small">Bankanın ekstre SMS'ini ya da e-postasını buraya yapıştır. Android'de mesajı uzun basıp <b>Paylaş → ÖdeBil</b> ile de gönderebilirsin.</p>
       <label class="field">Ekstre metni<textarea name="text" rows="4" placeholder="ör. Bonus kartinizin donem borcu 3.770,00 TL, asgari 754,00 TL, son odeme tarihi 17.12.2026"></textarea></label>
       <p id="stmtFound" class="muted small"></p>
@@ -239,10 +244,6 @@
         <label class="field">Asgari tutar<input name="min" type="number" step="0.01" min="0" inputmode="decimal"></label>
       </div>
       <label class="field">Son ödeme günü<input name="dueDate" type="date" required></label>
-      <div class="row end">
-        <button type="button" id="stmtCancelBtn" class="btn ghost">Vazgeç</button>
-        <button type="submit" class="btn">Güncelle</button>
-      </div>
     </form>
   </dialog>
 

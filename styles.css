@@ -287,3 +287,12 @@ dialog h3 { font-size: 1.3rem; }
 /* Tutarı henüz girilmemiş ödeme */
 .amount.pending, .leaf-amount.pending { color: var(--amber); font-weight: 600; }
 .item .amount.pending { font-size: .9rem; }
+
+/* Diyalog başlığı: Vazgeç ve Kaydet üstte, kaydırınca sabit kalır (klavye altta kalsa da erişilir) */
+dialog { padding-top: 0; }
+.sheet-head {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
+  margin: 0 -18px 4px; padding: 14px 18px 10px; background: var(--leaf); border-bottom: 1px solid var(--rule);
+}
+.sheet-head h3 { flex: 1; margin: 0; font-size: 1.15rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-head .icon-btn { border-color: var(--rule); }
