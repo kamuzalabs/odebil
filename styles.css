@@ -277,7 +277,9 @@ dialog h3 { font-size: 1.3rem; }
 .icon-btn .ico { margin: 0; width: 20px; height: 20px; }
 .icon-btn.on { background: var(--ink); }
 .icon-btn.on .ico { color: var(--leaf); fill: var(--leaf); }
-.name-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; margin-top: -4px; scrollbar-width: none; }
-.name-chips::-webkit-scrollbar { display: none; }
-.name-chip { flex-shrink: 0; font: 500 .85rem var(--body); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 99px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
-.name-chip:active { background: var(--ink); color: var(--leaf); }
+.name-menu { display: grid; margin: -4px 0 8px; border: 1px solid var(--rule); border-radius: var(--r-ctl); background: var(--paper); max-height: 240px; overflow-y: auto; }
+.name-opt { text-align: left; font: 500 .95rem var(--body); color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 12px; min-height: 44px; cursor: pointer; }
+.name-opt:last-child { border-bottom: 0; }
+.name-opt:active, .name-opt:focus-visible { background: var(--rule); }
+.name-empty { margin: 0; padding: 12px; }
+#namePickBtn[aria-expanded="true"] svg { transform: rotate(180deg); }

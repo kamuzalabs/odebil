@@ -336,13 +336,32 @@ function autoIcon() {
 $('#paymentForm').name.addEventListener('input', autoIcon);
 // ---- Kayıtlı adlar: formda hızlı seçim ----
 function renderNameHelpers() {
-  const saved = settings.savedNames;
-  const fromPayments = [...new Set(payments.map(p => p.name))].filter(n => !saved.includes(n));
-  $('#nameSuggestions').innerHTML = [...saved, ...fromPayments].map(n => `<option value="${esc(n)}">`).join('');
-  $('#savedNames').innerHTML = saved.map(n => `<button type="button" class="name-chip" data-name="${esc(n)}">${esc(n)}</button>`).join('');
-  $('#savedNames').classList.toggle('hidden', !saved.length);
+  closeNameMenu();
+  $('#namePickBtn').classList.toggle('hidden', !settings.savedNames.length);
   updateSaveNameBtn();
 }
+/** Kayıtlı adlar menüsü: formun içinde açılır (üstüne binmez), yazılan metne göre süzülür. */
+function renderNameMenu() {
+  const q = $('#paymentForm').name.value.trim().toLocaleLowerCase('tr');
+  const all = settings.savedNames;
+  const list = menuFiltered ? all.filter(n => n.toLocaleLowerCase('tr').includes(q)) : all;
+  $('#savedNames').innerHTML = list.length
+    ? list.map(n => `<button type="button" class="name-opt" role="option" data-name="${esc(n)}">${esc(n)}</button>`).join('')
+    : `<p class="muted small name-empty">Eşleşen kayıtlı ad yok.</p>`;
+}
+let menuFiltered = false;
+function openNameMenu(filtered = false) {
+  if (!settings.savedNames.length) return;
+  menuFiltered = filtered;
+  renderNameMenu();
+  $('#savedNames').classList.remove('hidden');
+  $('#namePickBtn').setAttribute('aria-expanded', 'true');
+}
+function closeNameMenu() {
+  $('#savedNames').classList.add('hidden');
+  $('#namePickBtn').setAttribute('aria-expanded', 'false');
+}
+$('#namePickBtn').onclick = () => $('#savedNames').classList.contains('hidden') ? openNameMenu(false) : closeNameMenu();
 function updateSaveNameBtn() {
   const n = $('#paymentForm').name.value.trim();
   const on = !!n && settings.savedNames.includes(n);
@@ -369,12 +388,18 @@ $('#savedNames').addEventListener('click', e => {
   const b = e.target.closest('[data-name]'); if (!b) return;
   const f = $('#paymentForm');
   f.name.value = b.dataset.name;
+  closeNameMenu();
   applyNameDefaults(b.dataset.name);
   updateSaveNameBtn();
   f.amount.focus();
 });
 $('#paymentForm').name.addEventListener('change', e => applyNameDefaults(e.target.value.trim()));
-$('#paymentForm').name.addEventListener('input', updateSaveNameBtn);
+$('#paymentForm').name.addEventListener('input', () => {
+  updateSaveNameBtn();
+  const q = $('#paymentForm').name.value.trim();
+  if (q && settings.savedNames.some(n => n.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr')) && n !== q)) openNameMenu(true);
+  else closeNameMenu();
+});
 $('#saveNameBtn').onclick = () => {
   const n = $('#paymentForm').name.value.trim();
   if (!n) { toast('Önce bir ad yaz'); return; }
