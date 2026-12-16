@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "ÖdeBil — Ödeme Takip",
   "short_name": "ÖdeBil",
   "description": "Kişisel ödeme takip ve hatırlatma uygulaması",
@@ -30,5 +31,10 @@
       "text": "text",
       "url": "url"
     }
-  }
+  },
+  "categories": [
+    "finance",
+    "productivity"
+  ],
+  "orientation": "portrait"
 }

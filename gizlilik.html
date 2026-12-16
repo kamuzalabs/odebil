@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1b2a41">
+  <title>ÖdeBil · Gizlilik Politikası</title>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .policy { max-width: 720px; margin: 0 auto; padding: 24px 20px 64px; line-height: 1.6; }
+    .policy h1 { font-size: 1.8rem; margin: 0 0 4px; }
+    .policy h2 { font-size: 1.15rem; margin: 28px 0 6px; }
+    .policy ul { padding-left: 1.2em; }
+    .policy a { color: inherit; }
+  </style>
+</head>
+<body>
+  <main class="policy">
+    <h1>Gizlilik Politikası</h1>
+    <p class="muted small">ÖdeBil · Son güncelleme: 16 Aralık 2026</p>
+
+    <p>ÖdeBil, kişisel ödemelerini takip etmen ve son günlerden önce hatırlatma alman için geliştirilmiş bir uygulamadır. Bu sayfa hangi verilerin nerede tutulduğunu ve nasıl silebileceğini anlatır.</p>
+
+    <h2>Toplanan veriler</h2>
+    <ul>
+      <li><strong>Ödeme kayıtların:</strong> ödeme adı, tutar, para birimi, kategori, son gün, not, simge, kart numarasının son 4 hanesi (girersen) ve ödeme geçmişi. Bunları sen girersin.</li>
+      <li><strong>Google hesabı bilgilerin (yalnızca bulut senkronunu açarsan):</strong> Google ile giriş yaptığında e-posta adresin, adın ve Firebase'in verdiği kullanıcı kimliği.</li>
+      <li><strong>Ekstreden güncelle özelliği:</strong> Paylaştığın ya da yapıştırdığın SMS/e-posta metni yalnızca cihazında işlenir; metnin kendisi saklanmaz ve hiçbir yere gönderilmez. Uygulama SMS'lerini kendisi okumaz.</li>
+    </ul>
+    <p>Reklam, analiz ya da izleme aracı kullanılmaz. Konum, rehber, fotoğraf veya SMS izni istenmez.</p>
+
+    <h2>Verilerin nerede tutulduğu</h2>
+    <ul>
+      <li><strong>Cihazında:</strong> Tüm kayıtlar tarayıcı depolamasında (IndexedDB) tutulur. Giriş yapmazsan veriler cihazından çıkmaz.</li>
+      <li><strong>Bulutta (isteğe bağlı):</strong> Google ile giriş yaparsan kayıtların, cihazların arasında eşitlenmesi için Google Firebase (Cloud Firestore, Avrupa bölgesi) üzerinde senin hesabına bağlı olarak saklanır. Aktarım şifreli (HTTPS) yapılır. Güvenlik kuralları, kayıtlarını yalnızca senin hesabının okuyup yazabilmesini sağlar.</li>
+    </ul>
+
+    <h2>Verilerin paylaşılması</h2>
+    <p>Verilerin satılmaz, kiralanmaz ve üçüncü kişilerle paylaşılmaz. Bulut senkronu için Google Firebase hizmet sağlayıcı olarak kullanılır; Google'ın bu verileri işlemesi <a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase gizlilik koşullarına</a> tabidir.</p>
+
+    <h2>Bildirimler</h2>
+    <p>Hatırlatma bildirimleri cihazında, kayıtlarındaki son günlere bakılarak oluşturulur. Bildirim için sunucuya veri gönderilmez.</p>
+
+    <h2 id="hesap-silme">Verilerini ve hesabını silme</h2>
+    <ul>
+      <li><strong>Uygulamanın içinden:</strong> Ayarlar → Bulut senkronu → <em>Bulut verilerimi ve hesabımı sil</em>. Buluttaki tüm ödeme ve geçmiş kayıtların ile ÖdeBil hesabın hemen ve kalıcı olarak silinir.</li>
+      <li><strong>Cihazdaki kayıtlar:</strong> Uygulamayı kaldırmak ya da uygulama verilerini temizlemek cihazdaki tüm kayıtları siler.</li>
+      <li><strong>Uygulamaya erişemiyorsan:</strong> Aşağıdaki iletişim adresinden, giriş yaptığın Google e-posta adresini belirterek silme talebi gönderebilirsin. Talep en geç 30 gün içinde yerine getirilir ve tüm bulut kayıtların silinir.</li>
+    </ul>
+    <p>Silinen veriler geri getirilemez. Firebase'in kendi yedeklerinden silinmesi Google'ın süreçlerine göre en fazla birkaç hafta sürebilir.</p>
+
+    <h2>Çocuklar</h2>
+    <p>ÖdeBil 13 yaşından küçük çocuklara yönelik değildir.</p>
+
+    <h2>Değişiklikler</h2>
+    <p>Bu politika değişirse güncel hâli bu sayfada, güncelleme tarihiyle yayımlanır.</p>
+
+    <h2>İletişim</h2>
+    <p>Sorular ve silme talepleri için: <a href="https://github.com/kamuzalabs/odebil/issues" rel="noopener">github.com/kamuzalabs/odebil/issues</a></p>
+
+    <p class="small"><a href="./">← ÖdeBil'e dön</a></p>
+  </main>
+</body>
+</html>

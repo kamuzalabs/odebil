@@ -704,6 +704,7 @@ function setSyncStatus(state, msg) {
   $('#loginBtn').classList.toggle('hidden', !!u);
   $('#logoutBtn').classList.toggle('hidden', !u);
   $('#syncNowBtn').classList.toggle('hidden', !u);
+  $('#deleteAccountBtn').classList.toggle('hidden', !u);
 }
 
 $('#loginBtn').onclick = async () => {
@@ -712,6 +713,11 @@ $('#loginBtn').onclick = async () => {
 };
 $('#logoutBtn').onclick = async () => { await sync.signOut(); toast('Çıkış yapıldı. Kayıtlar cihazda kalır.'); };
 $('#syncNowBtn').onclick = () => sync.fullSync();
+$('#deleteAccountBtn').onclick = async () => {
+  if (!confirm('Buluttaki tüm ödeme ve geçmiş kayıtların ile ÖdeBil hesabın kalıcı olarak silinecek. Bu cihazdaki kayıtlar kalır. Devam edilsin mi?')) return;
+  try { await sync.deleteAccount(); toast('Bulut verilerin ve hesabın silindi'); }
+  catch (e) { toast('Silinemedi: ' + (e.code || e.message)); sync.fullSync(); }
+};
 $('#fbConfigInput').value = localStorage.getItem('fbConfig') || '';
 $('#saveFbConfigBtn').onclick = () => {
   try { sync.saveConfig($('#fbConfigInput').value); toast('Kaydedildi, yeniden yükleniyor'); setTimeout(() => location.reload(), 800); }

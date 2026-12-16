@@ -85,6 +85,32 @@ export async function signOut() {
   await fb.authM.signOut(fb.auth);
 }
 
+/**
+ * Buluttaki tüm kayıtları ve Google ile oluşan hesabı siler (Google Play hesap silme şartı).
+ * Cihazdaki kayıtlara dokunmaz. Firebase yakın tarihli giriş isterse kullanıcıdan yeniden giriş alınır.
+ */
+export async function deleteAccount() {
+  if (!user) throw new Error('Önce giriş yap');
+  const { auth, authM, fsM, db } = fb;
+  stopListening();
+  for (const store of local.STORES) {
+    const snap = await fsM.getDocs(col(store));
+    let batch = fsM.writeBatch(db), n = 0;
+    for (const d of snap.docs) {
+      batch.delete(d.ref);
+      if (++n === 450) { await batch.commit(); batch = fsM.writeBatch(db); n = 0; }
+    }
+    if (n) await batch.commit();
+  }
+  try {
+    await authM.deleteUser(auth.currentUser);
+  } catch (e) {
+    if (e.code !== 'auth/requires-recent-login') throw e;
+    await authM.reauthenticateWithPopup(auth.currentUser, new authM.GoogleAuthProvider());
+    await authM.deleteUser(auth.currentUser);
+  }
+}
+
 const clean = row => JSON.parse(JSON.stringify(row)); // Firestore undefined kabul etmez
 const col = store => fb.fsM.collection(fb.db, 'users', user.uid, store);
 
