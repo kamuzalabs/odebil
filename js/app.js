@@ -42,9 +42,9 @@ function sumText(rows) {
   return Object.entries(by).map(([c, v]) => money(v, c)).join(' + ');
 }
 
-function toast(msg) {
+function toast(msg, ms = 2500) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 2500);
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 // ---------- Veri işlemleri ----------
@@ -647,25 +647,52 @@ $('#importInput').onchange = async e => {
 // ---------- Bildirimler ----------
 let swReg = null;
 
+const isAndroidApp = () => document.referrer.startsWith('android-app://');
+const NOTIF_SETTINGS_HINT = isAndroidApp()
+  ? 'Telefonun Ayarlar → Uygulamalar → ÖdeBil → Bildirimler bölümünden izin ver.'
+  : 'Tarayıcının site ayarlarından bu siteye bildirim izni ver.';
+
 function notifStatusText() {
   if (!('Notification' in window)) return 'Bu tarayıcı bildirimleri desteklemiyor.';
   const p = Notification.permission;
-  const base = p === 'granted' ? 'Bildirimler açık.' : p === 'denied' ? 'Bildirimler tarayıcı ayarlarından engellenmiş.' : 'Bildirim izni verilmedi.';
-  const standalone = matchMedia('(display-mode: standalone)').matches;
+  const base = p === 'granted' ? 'Bildirimler açık.' : p === 'denied' ? 'Bildirimler engellenmiş. ' + NOTIF_SETTINGS_HINT : 'Bildirim izni verilmedi.';
+  const standalone = matchMedia('(display-mode: standalone)').matches || isAndroidApp();
   return base + (standalone ? '' : ' Android\'de en iyi sonuç için uygulamayı ana ekrana ekle.');
 }
 
 async function enableNotifications() {
   if (!('Notification' in window)) return toast('Bildirim desteklenmiyor');
-  const p = await Notification.requestPermission();
+  if (Notification.permission === 'denied') {
+    $('#notifStatus').textContent = notifStatusText();
+    return toast('Bildirimler kapalı. ' + NOTIF_SETTINGS_HINT, 6000);
+  }
+  toast('Bildirim izni isteniyor…');
+  let p;
+  try {
+    // Bazı Android uygulama sarmalayıcılarında istek hiç yanıt vermeyebilir; 15 sn sonra vazgeç.
+    p = await Promise.race([
+      Notification.requestPermission(),
+      new Promise(r => setTimeout(() => r(Notification.permission), 15000)),
+    ]);
+  } catch (e) { p = Notification.permission; }
   $('#notifStatus').textContent = notifStatusText();
   if (p === 'granted') {
     await registerPeriodic();
     checkReminders(true);
     toast('Bildirimler açıldı');
+  } else {
+    toast('Bildirim izni verilmedi. ' + NOTIF_SETTINGS_HINT, 6000);
   }
   renderDashboard();
 }
+
+// Ayarlardan izin verip geri dönünce durumu tazele.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !('Notification' in window)) return;
+  $('#notifStatus').textContent = notifStatusText();
+  $('#notifHint').classList.toggle('hidden', Notification.permission === 'granted');
+  if (Notification.permission === 'granted') { registerPeriodic(); checkReminders(); }
+});
 
 async function registerPeriodic() {
   try {
