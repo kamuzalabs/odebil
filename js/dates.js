@@ -28,6 +28,20 @@ export function nextDue(iso, recurrence, anchorDay) {
   }
 }
 
+/**
+ * Aktif bir ödemenin [from, to] aralığındaki son ödeme günleri. Kalan taksit sayısını aşmaz.
+ * current: kaydın şu anki dönemi mi (tutarı kesin), yoksa ileriki bir tekrar mı.
+ */
+export function occurrences(p, from, to) {
+  const anchor = p.anchorDay || parse(p.dueDate).getDate();
+  let left = p.instTotal ? Math.max(1, p.instTotal - (+p.instPaid || 0)) : Infinity;
+  const out = [];
+  for (let iso = p.dueDate, current = true; iso && iso <= to && left > 0; iso = nextDue(iso, p.recurrence, anchor), current = false, left--) {
+    if (iso >= from) out.push({ dueDate: iso, current });
+  }
+  return out;
+}
+
 const fmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 export const human = iso => fmt.format(parse(iso));
 

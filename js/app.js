@@ -229,6 +229,63 @@ function renderLeaf(sorted) {
     </div>`;
 }
 
+// ---------- Gelecek aylar ----------
+const FORECAST_SHORT = 3, FORECAST_LONG = 12;
+let forecastAll = false;
+const forecastOpen = new Set(); // yeniden çizimde açık kalan aylar
+
+/** Gelecek ayın başından itibaren her ay için ödemeler: [{ key, date, rows: [{ p, dueDate, times, amount, estimate, unknown }] }] */
+function forecast(active, count) {
+  const t = new Date();
+  return Array.from({ length: count }, (_, i) => {
+    const date = new Date(t.getFullYear(), t.getMonth() + 1 + i, 1);
+    const from = D.toISO(date), to = D.toISO(new Date(date.getFullYear(), date.getMonth() + 1, 0));
+    const rows = active.flatMap(p => {
+      const occ = D.occurrences(p, from, to);
+      if (!occ.length) return [];
+      const row = { p, dueDate: occ[0].dueDate, times: occ.length, amount: 0, estimate: false, unknown: false };
+      for (const o of occ) {
+        // Şu anki dönemde devreden borç ve kısmi ödemeler hesaba katılır; ileriki dönemlerde yalnızca düzenli tutar.
+        const unknown = noAmount(p) || (!o.current && amountMode(p) === 'unknown');
+        row.amount = r2(row.amount + (o.current ? owed(p) : unknown ? 0 : +p.amount || 0));
+        row.unknown ||= unknown;
+        row.estimate ||= !unknown && amountMode(p) === 'estimate';
+      }
+      return [row];
+    }).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    return { key: from.slice(0, 7), date, rows };
+  });
+}
+
+function forecastSum(rows) {
+  const by = {};
+  rows.filter(r => r.amount || !r.unknown).forEach(r => { const c = r.p.currency || 'TRY'; by[c] = (by[c] || 0) + r.amount; });
+  const text = Object.entries(by).map(([c, v]) => money(v, c)).join(' + ');
+  return text && (rows.some(r => r.estimate) ? '~' : '') + text;
+}
+
+function renderForecast(active) {
+  const all = forecast(active, FORECAST_LONG);
+  $('#forecast').classList.toggle('hidden', !all.some(m => m.rows.length));
+  $('#forecastList').innerHTML = all.slice(0, forecastAll ? FORECAST_LONG : FORECAST_SHORT).map(({ key, date, rows }) => {
+    const unknown = rows.filter(r => r.unknown).length;
+    const note = rows.length ? `${rows.length} ödeme${unknown ? `, ${unknown} ödemenin tutarı belli değil` : ''}` : 'Ödeme yok';
+    const head = `<span class="fc-month">${monthLong.format(date)} <span class="muted">${date.getFullYear()}</span></span>
+      <span class="fc-sum">${forecastSum(rows) || (unknown ? 'Tutar bekleniyor' : money(0, settings.currency))}</span>
+      <span class="fc-note">${note}</span>`;
+    if (!rows.length) return `<li class="fc-row">${head}</li>`;
+    return `<li><details data-month="${key}" ${forecastOpen.has(key) ? 'open' : ''}><summary class="fc-row">${head}</summary>
+      <ul class="fc-items">${rows.map(r => `<li><span class="fc-day">${D.parse(r.dueDate).getDate()}</span><span>${esc(r.p.name)}${r.times > 1 ? ` <span class="muted">(${r.times} kez)</span>` : ''}</span>
+        <span class="fc-amt ${r.unknown ? 'pending' : ''}">${r.unknown ? (r.amount ? `${money(r.amount, r.p.currency)} + belirsiz` : 'Belli değil') : `${r.estimate ? '~' : ''}${money(r.amount, r.p.currency)}`}</span></li>`).join('')}</ul></details></li>`;
+  }).join('');
+  $('#forecastMore').textContent = forecastAll ? 'Daha az göster' : `${FORECAST_LONG} ayı göster`;
+  $('#forecastMore').setAttribute('aria-expanded', forecastAll);
+}
+$('#forecastMore').onclick = () => { forecastAll = !forecastAll; renderForecast(payments.filter(p => p.active !== false)); };
+$('#forecastList').addEventListener('toggle', e => {
+  const m = e.target.dataset?.month; if (m) forecastOpen[e.target.open ? 'add' : 'delete'](m);
+}, true);
+
 function renderDashboard() {
   const active = payments.filter(p => p.active !== false);
   const today = D.today();
@@ -242,6 +299,8 @@ function renderDashboard() {
   $('#statWeek').textContent = week.length; $('#statWeekSum').textContent = sumText(week);
   $('#statMonth').textContent = monthLeft.length; $('#statMonthSum').textContent = sumText(monthLeft);
   $('#statPaid').textContent = paidMonth.length; $('#statPaidSum').textContent = sumText(paidMonth);
+
+  renderForecast(active);
 
   const sorted = active.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   renderLeaf(sorted);

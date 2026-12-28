@@ -10,6 +10,7 @@ Kişisel ödemelerini takip eden, son günden önce hatırlatan, kayıtlarını 
 - Tahmini tutar: faturalar gibi değişen tutarlar için; öderken gerçek tutar yazılır
 - Hatırlatma bildirimi: her ödeme için kaç gün önce uyarılacağı, günlük bildirim saati
 - Özet ekranı: sıradaki ödeme takvim yaprağı olarak, gecikenler, 7 gün içindekiler, ay toplamları, kategori dağılımı
+- Gelecek aylar: önümüzdeki 3 (istenirse 12) ayın toplam ödemesi; aya dokununca ödemeler tek tek görünür. Tutarı henüz belli olmayanlar toplama katılmaz, ayrıca belirtilir
 - Geçmiş: aylara göre ödeme kayıtları, yanlış işaretlemeyi geri alma
 - Kısmi / asgari ödeme: kalan tutar faiziyle sonraki döneme devredebilir
 - Ekstreden güncelle: banka ekstre SMS'i ya da e-postası Android'de **Paylaş → ÖdeBil** ile gönderilir (veya yapıştırılır); dönem borcu, asgari tutar ve son ödeme günü bulunup ilgili kart ödemesine işlenir
