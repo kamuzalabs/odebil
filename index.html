@@ -41,6 +41,10 @@
 
     <!-- ÖDEMELER -->
     <section id="view-payments" class="view">
+      <div class="segment" role="group" aria-label="Liste">
+        <button data-view="payments" aria-pressed="true">Ödemeler</button>
+        <button data-view="projects" aria-pressed="false">Projeler</button>
+      </div>
       <div class="toolbar">
         <input id="searchInput" type="search" placeholder="Ara…">
         <button id="stmtBtn" class="btn ghost" title="Banka ekstre SMS'inden kart borcunu güncelle">Ekstreden güncelle</button>
@@ -51,6 +55,35 @@
         </select>
       </div>
       <ul id="paymentList" class="list"></ul>
+    </section>
+
+    <!-- PROJELER -->
+    <section id="view-projects" class="view">
+      <div class="segment" role="group" aria-label="Liste">
+        <button data-view="payments" aria-pressed="false">Ödemeler</button>
+        <button data-view="projects" aria-pressed="true">Projeler</button>
+      </div>
+      <ul id="projectList" class="list"></ul>
+      <button id="newProjectBtn" class="btn ghost add-row">Yeni proje</button>
+    </section>
+
+    <!-- PROJE AYRINTISI -->
+    <section id="view-project" class="view">
+      <div class="proj-nav">
+        <button class="link" data-view="projects">‹ Projeler</button>
+        <button id="editProjectBtn" class="link">Projeyi düzenle</button>
+      </div>
+      <h2 id="projectName" class="proj-title"></h2>
+      <p id="projectNote" class="muted"></p>
+      <div class="proj-total"><span class="muted">Toplam gider</span><strong id="projectTotal"></strong><span id="projectCount" class="muted"></span></div>
+      <button id="newExpenseBtn" class="btn">Gider ekle</button>
+      <p id="projectEmpty" class="empty">İlk gideri ekle: kalemi, tutarı ve tarihi yazman yeterli.</p>
+      <div id="projectBody">
+        <h2>Kalemlere göre</h2>
+        <ul id="projectItems" class="list"></ul>
+        <h2>Tarihe göre</h2>
+        <ul id="projectExpenses" class="list"></ul>
+      </div>
     </section>
 
     <!-- GEÇMİŞ -->
@@ -127,7 +160,7 @@
         </div>
       </div>
       <p class="muted small center"><a href="gizlilik.html">Gizlilik politikası</a></p>
-      <p class="muted small center">Sürüm 1.7.0</p>
+      <p class="muted small center">Sürüm 1.8.0</p>
     </section>
   </main>
 
@@ -230,6 +263,42 @@
         <label class="check"><input type="radio" name="remainMode" value="carry" checked> <span id="carryLabel">Sonraki döneme devret</span></label>
         <label class="check"><input type="radio" name="remainMode" value="open"> Bu dönemde ödenecek olarak kalsın</label>
       </fieldset>
+    </form>
+  </dialog>
+
+  <!-- PROJE FORMU -->
+  <dialog id="projectDialog" aria-labelledby="projectFormTitle">
+    <form id="projectForm" method="dialog">
+      <div class="sheet-head">
+        <button type="button" id="projectCancelBtn" class="btn ghost icon-btn" aria-label="Vazgeç"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h3 id="projectFormTitle">Yeni proje</h3>
+        <button type="submit" class="btn">Kaydet</button>
+      </div>
+      <input type="hidden" name="id">
+      <label class="field">Proje adı<input name="name" required maxlength="80" placeholder="ör. Ev inşaatı" autocomplete="off"></label>
+      <label class="field">Para birimi<select name="currency"><option>TRY</option><option>USD</option><option>EUR</option><option>GBP</option></select></label>
+      <label class="field">Not<textarea name="note" rows="2" maxlength="500"></textarea></label>
+      <div class="row"><button type="button" id="deleteProjectBtn" class="btn danger hidden">Bu projeyi sil</button></div>
+    </form>
+  </dialog>
+
+  <!-- PROJE GİDERİ FORMU -->
+  <dialog id="expenseDialog" aria-labelledby="expenseFormTitle">
+    <form id="expenseForm" method="dialog">
+      <div class="sheet-head">
+        <button type="button" id="expenseCancelBtn" class="btn ghost icon-btn" aria-label="Vazgeç"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h3 id="expenseFormTitle">Yeni gider</h3>
+        <button type="submit" class="btn">Kaydet</button>
+      </div>
+      <input type="hidden" name="id">
+      <label class="field">Gider kalemi<input name="item" required maxlength="60" placeholder="ör. Demir, işçilik, nakliye" autocomplete="off"></label>
+      <div id="itemChips" class="chips" role="group" aria-label="Bu projedeki kalemler"></div>
+      <div class="grid2">
+        <label class="field"><span>Tutar (<span id="expenseCurrency">TRY</span>)</span><input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>
+        <label class="field">Tarih<input name="date" type="date" required></label>
+      </div>
+      <label class="field">Açıklama<textarea name="note" rows="2" maxlength="500" placeholder="ör. 2 ton, Yılmaz Demir"></textarea></label>
+      <div class="row"><button type="button" id="deleteExpenseBtn" class="btn danger hidden">Bu gideri sil</button></div>
     </form>
   </dialog>
 
