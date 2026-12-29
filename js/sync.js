@@ -1,5 +1,5 @@
 // Bulut senkronu: Firebase Auth (Google) + Firestore.
-// Veri yolu: users/{uid}/{payments|history}/{id}. Çakışmada en son güncellenen (updatedAt) kazanır.
+// Veri yolu: users/{uid}/{payments|history|projects|expenses}/{id}. Çakışmada en son güncellenen (updatedAt) kazanır.
 import * as local from './db.js';
 
 const FB_VERSION = '13.5.0';
@@ -8,6 +8,11 @@ const CDN = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
 let fb = null;        // { app, auth, db, mods }
 let user = null;
 let unsubs = [];
+// Projeler sonradan eklendi: Firebase'deki kurallar güncellenmediyse bu koleksiyonlar reddedilir.
+// Böyle bir ret ödemelerin senkronunu durdurmasın.
+const OPTIONAL = ['projects', 'expenses'];
+const blocked = new Set();
+const isBlocked = (store, e) => OPTIONAL.includes(store) && e.code === 'permission-denied';
 let onChange = () => {};
 let onStatus = () => {};
 
@@ -94,7 +99,9 @@ export async function deleteAccount() {
   const { auth, authM, fsM, db } = fb;
   stopListening();
   for (const store of local.STORES) {
-    const snap = await fsM.getDocs(col(store));
+    let snap;
+    try { snap = await fsM.getDocs(col(store)); }
+    catch (e) { if (isBlocked(store, e)) continue; throw e; } // izin yoksa bulutta kaydı da yoktur
     let batch = fsM.writeBatch(db), n = 0;
     for (const d of snap.docs) {
       batch.delete(d.ref);
@@ -119,7 +126,10 @@ export async function push(store, row) {
   if (!user) return;
   try {
     await fb.fsM.setDoc(fb.fsM.doc(col(store), row.id), clean(row));
-  } catch (e) { console.warn('Gönderilemedi, sonra denenecek', e); }
+  } catch (e) {
+    console.warn('Gönderilemedi, sonra denenecek', e);
+    if (isBlocked(store, e)) { blocked.add(store); onStatus('partial'); }
+  }
 }
 
 export async function fullSync() {
@@ -127,7 +137,10 @@ export async function fullSync() {
   onStatus('syncing');
   try {
     for (const store of local.STORES) {
-      const snap = await fb.fsM.getDocs(col(store));
+      let snap;
+      try { snap = await fb.fsM.getDocs(col(store)); }
+      catch (e) { if (!isBlocked(store, e)) throw e; blocked.add(store); continue; }
+      if (blocked.delete(store) && unsubs.length) listenTo(store); // kurallar bu arada güncellenmiş
       const remote = new Map(snap.docs.map(d => [d.id, d.data()]));
       const mine = new Map((await local.getAll(store, true)).map(r => [r.id, r]));
       const toLocal = [];
@@ -147,7 +160,9 @@ export async function fullSync() {
       if (toLocal.length) await local.putMany(store, toLocal);
     }
     await local.setMeta('lastSync', Date.now());
-    onStatus('synced');
+    let waiting = 0;
+    for (const store of blocked) waiting += (await local.getAll(store)).length;
+    onStatus(waiting ? 'partial' : 'synced');
     onChange();
   } catch (e) {
     console.warn('Senkron hatası', e);
@@ -155,19 +170,19 @@ export async function fullSync() {
   }
 }
 
-function listen() {
-  for (const store of local.STORES) {
-    unsubs.push(fb.fsM.onSnapshot(col(store), async snap => {
-      const changed = [];
-      for (const ch of snap.docChanges()) {
-        if (ch.doc.metadata.hasPendingWrites) continue;
-        const r = ch.doc.data();
-        const l = await local.get(store, r.id);
-        if (!l || (r.updatedAt || 0) > (l.updatedAt || 0)) changed.push(r);
-      }
-      if (changed.length) { await local.putMany(store, changed); onChange(); }
-    }, e => onStatus('error', e.message)));
-  }
+function listen() { local.STORES.filter(s => !blocked.has(s)).forEach(listenTo); }
+
+function listenTo(store) {
+  unsubs.push(fb.fsM.onSnapshot(col(store), async snap => {
+    const changed = [];
+    for (const ch of snap.docChanges()) {
+      if (ch.doc.metadata.hasPendingWrites) continue;
+      const r = ch.doc.data();
+      const l = await local.get(store, r.id);
+      if (!l || (r.updatedAt || 0) > (l.updatedAt || 0)) changed.push(r);
+    }
+    if (changed.length) { await local.putMany(store, changed); onChange(); }
+  }, e => { if (isBlocked(store, e)) blocked.add(store); else onStatus('error', e.message); }));
 }
 
 function stopListening() { unsubs.forEach(u => u()); unsubs = []; }

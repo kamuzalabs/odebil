@@ -1,45 +1,51 @@
 // Cihazda kayıt: IndexedDB. Silinen kayıtlar senkron için "deleted" bayrağıyla tutulur.
-const DB_NAME = 'odeme-takip';
+// Projeler ayrı bir veritabanında durur: ana veritabanının sürümünü yükseltmek, eski sekme ya da
+// service worker bağlantısı açıkken takılabilir ve ödemelerin açılmasını engellerdi.
 const DB_VERSION = 1;
-export const STORES = ['payments', 'history'];
+const DATABASES = {
+  'odeme-takip': ['payments', 'history'],
+  'odebil-projeler': ['projects', 'expenses'],
+};
+export const STORES = Object.values(DATABASES).flat();
+const dbOf = store => Object.keys(DATABASES).find(n => DATABASES[n].includes(store)) || 'odeme-takip';
 
-let dbPromise;
+const conns = {};
 /**
  * Veritabanı bağlantısı. Android'de uygulama arka plana atılınca tarayıcı bağlantıyı kapatabilir
  * ya da açma isteği takılı kalabilir; bu yüzden zaman aşımı, yeniden deneme ve kapanınca sıfırlama var.
  */
-function openOnce(timeoutMs) {
+function openOnce(name, timeoutMs) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Veritabanı açılamadı (zaman aşımı)')), timeoutMs);
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(name, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
-      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+      for (const s of DATABASES[name]) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
+      if (name === 'odeme-takip' && !db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
     };
     req.onsuccess = () => {
       clearTimeout(timer);
       const db = req.result;
-      db.onclose = () => { dbPromise = null; };
-      db.onversionchange = () => { db.close(); dbPromise = null; };
+      db.onclose = () => { conns[name] = null; };
+      db.onversionchange = () => { db.close(); conns[name] = null; };
       resolve(db);
     };
     req.onerror = () => { clearTimeout(timer); reject(req.error); };
     req.onblocked = () => console.warn('Veritabanı başka bir sekmede kilitli');
   });
 }
-function open() {
-  if (!dbPromise) {
-    dbPromise = (async () => {
+function open(name) {
+  if (!conns[name]) {
+    conns[name] = (async () => {
       let lastErr;
       for (const ms of [3000, 5000, 8000]) {
-        try { return await openOnce(ms); } catch (e) { lastErr = e; }
+        try { return await openOnce(name, ms); } catch (e) { lastErr = e; }
       }
       throw lastErr;
     })();
-    dbPromise.catch(() => { dbPromise = null; });
+    conns[name].catch(() => { conns[name] = null; });
   }
-  return dbPromise;
+  return conns[name];
 }
 
 function runTx(db, store, mode, fn) {
@@ -55,13 +61,14 @@ function runTx(db, store, mode, fn) {
 }
 
 async function tx(store, mode, fn) {
+  const name = dbOf(store);
   try {
-    return await runTx(await open(), store, mode, fn);
+    return await runTx(await open(name), store, mode, fn);
   } catch (e) {
     // Kapanmış bağlantı: bir kez yeniden bağlanıp tekrar dene
     if (e && (e.name === 'InvalidStateError' || /closing|closed/i.test(e.message || ''))) {
-      dbPromise = null;
-      return runTx(await open(), store, mode, fn);
+      conns[name] = null;
+      return runTx(await open(name), store, mode, fn);
     }
     throw e;
   }

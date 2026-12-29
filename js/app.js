@@ -3,6 +3,7 @@ import * as D from './dates.js';
 import * as sync from './sync.js';
 import { ICONS, iconKey, guessIcon, svg } from './icons.js';
 import { parseStatement, matchPayment } from './statement.js';
+import { createProjects } from './projects.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -53,9 +54,11 @@ let payments = [], history = [];
 let loadedOnce = false;
 async function load() {
   try {
-    [payments, history] = await Promise.all([db.getAll('payments'), db.getAll('history')]);
+    const [pay, his, prj, exp] = await Promise.all(['payments', 'history', 'projects', 'expenses'].map(s => db.getAll(s)));
+    payments = pay; history = his;
     loadedOnce = true;
     render();
+    projects.setData(prj, exp);
   } catch (e) {
     console.warn('Veriler yüklenemedi', e);
     toast('Veriler yüklenemedi, yeniden deneniyor…');
@@ -128,9 +131,13 @@ async function markPaid(id, amount, paidDate, mode = 'carry') {
   toast(msg);
 }
 
+async function remove(store, id) {
+  const row = await db.softDelete(store, id);
+  if (row) sync.push(store, row);
+}
+
 async function deletePayment(id) {
-  const row = await db.softDelete('payments', id);
-  if (row) sync.push('payments', row);
+  await remove('payments', id);
   await load();
 }
 
@@ -569,14 +576,27 @@ document.addEventListener('click', e => {
   else if (t.dataset.view) showView(t.dataset.view);
   else if (t.dataset.action === 'enable-notif') enableNotifications();
 });
-$('#fab').onclick = () => openForm(null);
+const projects = createProjects({
+  save, remove, reload: load, showView, money, esc, dateChip, toast, uid: db.uid, defaultCurrency: () => settings.currency,
+});
+// Ortadaki "Ekle" bulunulan ekrana göre çalışır
+let view = 'dashboard';
+const ADD = {
+  projects: ['Proje ekle', () => projects.newProject()],
+  project: ['Gider ekle', () => projects.newExpense()],
+};
+const addAction = () => ADD[view] || ['Ödeme ekle', () => openForm(null)];
+$('#fab').onclick = () => addAction()[1]();
 document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-edit][role=button]')) { e.preventDefault(); e.target.click(); }
 });
 
 function showView(name) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
-  $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+  view = name;
+  const tab = name.startsWith('project') ? 'payments' : name; // Projeler, Ödemeler sekmesinin altında
+  $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === tab));
+  $('#fab').setAttribute('aria-label', addAction()[0]);
   window.scrollTo(0, 0);
 }
 
@@ -677,6 +697,7 @@ function download(name, text, type) {
 $('#exportJsonBtn').onclick = async () => {
   const data = { app: 'odebil', version: 1, exportedAt: new Date().toISOString(),
     payments: await db.getAll('payments', true), history: await db.getAll('history', true),
+    projects: await db.getAll('projects', true), expenses: await db.getAll('expenses', true),
     settings: { savedNames: settings.savedNames, categories: settings.categories } };
   download(`odebil-yedek-${D.today()}.json`, JSON.stringify(data, null, 2), 'application/json');
 };
@@ -783,6 +804,7 @@ function setSyncStatus(state, msg) {
     'signed-out': ['Cihazda', 'Firebase hazır. Senkron için giriş yap.'],
     syncing: ['Senkronlanıyor…', 'Senkronlanıyor…'],
     synced: ['☁ Senkron', `${u?.email || ''} ile senkron. Son: ${new Date().toLocaleTimeString('tr-TR')}`],
+    partial: ['⚠ Kısmi senkron', 'Ödemelerin senkron, ama projeler buluta gitmiyor. Firebase konsolunda Firestore → Rules bölümüne depodaki firestore.rules dosyasını yapıştırıp Publish de.'],
     error: ['⚠ Senkron hatası', `Hata: ${msg || ''}`],
   };
   const [b, s] = map[state] || map.off;
@@ -800,7 +822,7 @@ $('#loginBtn').onclick = async () => {
 $('#logoutBtn').onclick = async () => { await sync.signOut(); toast('Çıkış yapıldı. Kayıtlar cihazda kalır.'); };
 $('#syncNowBtn').onclick = () => sync.fullSync();
 $('#deleteAccountBtn').onclick = async () => {
-  if (!confirm('Buluttaki tüm ödeme ve geçmiş kayıtların ile ÖdeBil hesabın kalıcı olarak silinecek. Bu cihazdaki kayıtlar kalır. Devam edilsin mi?')) return;
+  if (!confirm('Buluttaki tüm ödeme, geçmiş ve proje kayıtların ile ÖdeBil hesabın kalıcı olarak silinecek. Bu cihazdaki kayıtlar kalır. Devam edilsin mi?')) return;
   try { await sync.deleteAccount(); toast('Bulut verilerin ve hesabın silindi'); }
   catch (e) { toast('Silinemedi: ' + (e.code || e.message)); sync.fullSync(); }
 };

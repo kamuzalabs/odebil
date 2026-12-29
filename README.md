@@ -12,6 +12,7 @@ Kişisel ödemelerini takip eden, son günden önce hatırlatan, kayıtlarını 
 - Özet ekranı: sıradaki ödeme takvim yaprağı olarak, gecikenler, 7 gün içindekiler, ay toplamları, kategori dağılımı
 - Gelecek aylar: önümüzdeki 3 (istenirse 12) ayın toplam ödemesi; aya dokununca ödemeler tek tek görünür. Tutarı henüz belli olmayanlar toplama katılmaz, ayrıca belirtilir
 - Geçmiş: aylara göre ödeme kayıtları, yanlış işaretlemeyi geri alma
+- Projeler (Ödemeler sekmesinde): inşaat, tadilat gibi tek seferlik işlerin giderleri; her gider kalem, tutar, tarih ve açıklamayla eklenir, kalem bazında ve genel toplam görülür. Aylık ödeme toplamlarına karışmaz
 - Kısmi / asgari ödeme: kalan tutar faiziyle sonraki döneme devredebilir
 - Ekstreden güncelle: banka ekstre SMS'i ya da e-postası Android'de **Paylaş → ÖdeBil** ile gönderilir (veya yapıştırılır); dönem borcu, asgari tutar ve son ödeme günü bulunup ilgili kart ödemesine işlenir
 - Ödeme simgeleri
@@ -25,6 +26,7 @@ Kişisel ödemelerini takip eden, son günden önce hatırlatan, kayıtlarını 
 |---|---|
 | `index.html`, `styles.css` | Arayüz |
 | `js/app.js` | Uygulama mantığı ve ekranlar |
+| `js/projects.js` | Projeler ve gider kalemleri |
 | `js/db.js` | Cihazda kayıt (IndexedDB) |
 | `js/sync.js` | Firebase senkronu |
 | `js/reminders-core.js` | Hatırlatma hesaplama (sayfa ve service worker ortak) |
@@ -54,6 +56,8 @@ Yerelde denemek için: `python3 -m http.server 8000` ve tarayıcıda `http://loc
    - `firebase-config.js` dosyasındaki `window.FIREBASE_CONFIG = null;` satırını yapılandırmanla değiştir (tüm cihazlarda hazır gelir), ya da
    - Uygulamada **Ayarlar → Firebase ayarları** kutusuna yapıştırıp **Kaydet** de (yalnızca o cihazda).
 8. **Ayarlar → Google ile giriş yap**. Kayıtların buluta gider, diğer cihazda aynı hesapla girince gelir.
+
+**1.8.0'a güncelleyenler:** projelerin de senkronlanması için 5. adımı yeni `firestore.rules` içeriğiyle bir kez tekrarla.
 
 Firebase web yapılandırması gizli bilgi değildir; verini koruyan şey 5. adımdaki kurallardır. Ücretsiz Spark planı kişisel kullanım için fazlasıyla yeterlidir.
 
