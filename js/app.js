@@ -4,6 +4,7 @@ import * as sync from './sync.js';
 import { ICONS, iconKey, guessIcon, svg } from './icons.js';
 import { parseStatement, matchPayment } from './statement.js';
 import { createProjects } from './projects.js';
+import { createAssets } from './assets.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -54,11 +55,12 @@ let payments = [], history = [];
 let loadedOnce = false;
 async function load() {
   try {
-    const [pay, his, prj, exp] = await Promise.all(['payments', 'history', 'projects', 'expenses'].map(s => db.getAll(s)));
+    const [pay, his, prj, exp, typ, ast] = await Promise.all(['payments', 'history', 'projects', 'expenses', 'assetTypes', 'assets'].map(s => db.getAll(s)));
     payments = pay; history = his;
     loadedOnce = true;
     render();
     projects.setData(prj, exp);
+    assets.setData(typ, ast);
   } catch (e) {
     console.warn('Veriler yüklenemedi', e);
     toast('Veriler yüklenemedi, yeniden deneniyor…');
@@ -579,11 +581,13 @@ document.addEventListener('click', e => {
 const projects = createProjects({
   save, remove, reload: load, showView, money, esc, dateChip, toast, uid: db.uid, defaultCurrency: () => settings.currency,
 });
+const assets = createAssets({ save, remove, reload: load, money, esc, toast, uid: db.uid });
 // Ortadaki "Ekle" bulunulan ekrana göre çalışır
 let view = 'dashboard';
 const ADD = {
   projects: ['Proje ekle', () => projects.newProject()],
   project: ['Gider ekle', () => projects.newExpense()],
+  assets: ['Varlık ekle', () => assets.newAsset()],
 };
 const addAction = () => ADD[view] || ['Ödeme ekle', () => openForm(null)];
 $('#fab').onclick = () => addAction()[1]();
@@ -594,7 +598,7 @@ document.addEventListener('keydown', e => {
 function showView(name) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
   view = name;
-  const tab = name.startsWith('project') ? 'payments' : name; // Projeler, Ödemeler sekmesinin altında
+  const tab = ['projects', 'project', 'assets'].includes(name) ? 'payments' : name; // Projeler ve Varlıklar, Ödemeler sekmesinin altında
   $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === tab));
   $('#fab').setAttribute('aria-label', addAction()[0]);
   window.scrollTo(0, 0);
@@ -698,6 +702,7 @@ $('#exportJsonBtn').onclick = async () => {
   const data = { app: 'odebil', version: 1, exportedAt: new Date().toISOString(),
     payments: await db.getAll('payments', true), history: await db.getAll('history', true),
     projects: await db.getAll('projects', true), expenses: await db.getAll('expenses', true),
+    assetTypes: await db.getAll('assetTypes', true), assets: await db.getAll('assets', true),
     settings: { savedNames: settings.savedNames, categories: settings.categories } };
   download(`odebil-yedek-${D.today()}.json`, JSON.stringify(data, null, 2), 'application/json');
 };
@@ -804,7 +809,7 @@ function setSyncStatus(state, msg) {
     'signed-out': ['Cihazda', 'Firebase hazır. Senkron için giriş yap.'],
     syncing: ['Senkronlanıyor…', 'Senkronlanıyor…'],
     synced: ['☁ Senkron', `${u?.email || ''} ile senkron. Son: ${new Date().toLocaleTimeString('tr-TR')}`],
-    partial: ['⚠ Kısmi senkron', 'Ödemelerin senkron, ama projeler buluta gitmiyor. Firebase konsolunda Firestore → Rules bölümüne depodaki firestore.rules dosyasını yapıştırıp Publish de.'],
+    partial: ['⚠ Kısmi senkron', 'Ödemelerin senkron, ama projelerin veya varlıkların buluta gitmiyor. Firebase konsolunda Firestore → Rules bölümüne depodaki firestore.rules dosyasını yapıştırıp Publish de.'],
     error: ['⚠ Senkron hatası', `Hata: ${msg || ''}`],
   };
   const [b, s] = map[state] || map.off;
@@ -822,7 +827,7 @@ $('#loginBtn').onclick = async () => {
 $('#logoutBtn').onclick = async () => { await sync.signOut(); toast('Çıkış yapıldı. Kayıtlar cihazda kalır.'); };
 $('#syncNowBtn').onclick = () => sync.fullSync();
 $('#deleteAccountBtn').onclick = async () => {
-  if (!confirm('Buluttaki tüm ödeme, geçmiş ve proje kayıtların ile ÖdeBil hesabın kalıcı olarak silinecek. Bu cihazdaki kayıtlar kalır. Devam edilsin mi?')) return;
+  if (!confirm('Buluttaki tüm ödeme, geçmiş, proje ve varlık kayıtların ile ÖdeBil hesabın kalıcı olarak silinecek. Bu cihazdaki kayıtlar kalır. Devam edilsin mi?')) return;
   try { await sync.deleteAccount(); toast('Bulut verilerin ve hesabın silindi'); }
   catch (e) { toast('Silinemedi: ' + (e.code || e.message)); sync.fullSync(); }
 };

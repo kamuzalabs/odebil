@@ -44,6 +44,7 @@
       <div class="segment" role="group" aria-label="Liste">
         <button data-view="payments" aria-pressed="true">Ödemeler</button>
         <button data-view="projects" aria-pressed="false">Projeler</button>
+        <button data-view="assets" aria-pressed="false">Varlıklar</button>
       </div>
       <div class="toolbar">
         <input id="searchInput" type="search" placeholder="Ara…">
@@ -62,6 +63,7 @@
       <div class="segment" role="group" aria-label="Liste">
         <button data-view="payments" aria-pressed="false">Ödemeler</button>
         <button data-view="projects" aria-pressed="true">Projeler</button>
+        <button data-view="assets" aria-pressed="false">Varlıklar</button>
       </div>
       <ul id="projectList" class="list"></ul>
       <button id="newProjectBtn" class="btn ghost add-row">Yeni proje</button>
@@ -84,6 +86,25 @@
         <h2>Tarihe göre</h2>
         <ul id="projectExpenses" class="list"></ul>
       </div>
+    </section>
+
+    <!-- VARLIKLAR -->
+    <section id="view-assets" class="view">
+      <div class="segment" role="group" aria-label="Liste">
+        <button data-view="payments" aria-pressed="false">Ödemeler</button>
+        <button data-view="projects" aria-pressed="false">Projeler</button>
+        <button data-view="assets" aria-pressed="true">Varlıklar</button>
+      </div>
+      <div id="assetBody">
+        <div class="proj-total"><span class="muted">Toplam değer</span><strong id="assetTotal"></strong><span id="assetTotalNote" class="muted"></span></div>
+      </div>
+      <p id="assetEmpty" class="empty">Altın, döviz gibi varlıklarını ekle. Türün kurunu sen girersin, toplam değer buna göre hesaplanır.</p>
+      <div class="row">
+        <button id="newAssetBtn" class="btn">Varlık ekle</button>
+        <button id="ratesBtn" class="btn ghost">Kurları güncelle</button>
+      </div>
+      <ul id="assetList" class="list"></ul>
+      <button id="newTypeBtn" class="btn ghost add-row">Yeni varlık türü</button>
     </section>
 
     <!-- GEÇMİŞ -->
@@ -160,7 +181,7 @@
         </div>
       </div>
       <p class="muted small center"><a href="gizlilik.html">Gizlilik politikası</a></p>
-      <p class="muted small center">Sürüm 1.8.0</p>
+      <p class="muted small center">Sürüm 1.9.0</p>
     </section>
   </main>
 
@@ -299,6 +320,57 @@
       </div>
       <label class="field">Açıklama<textarea name="note" rows="2" maxlength="500" placeholder="ör. 2 ton, Yılmaz Demir"></textarea></label>
       <div class="row"><button type="button" id="deleteExpenseBtn" class="btn danger hidden">Bu gideri sil</button></div>
+    </form>
+  </dialog>
+
+  <!-- VARLIK FORMU -->
+  <dialog id="assetDialog" aria-labelledby="assetFormTitle">
+    <form id="assetForm" method="dialog">
+      <div class="sheet-head">
+        <button type="button" id="assetCancelBtn" class="btn ghost icon-btn" aria-label="Vazgeç"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h3 id="assetFormTitle">Yeni varlık</h3>
+        <button type="submit" class="btn">Kaydet</button>
+      </div>
+      <input type="hidden" name="id">
+      <label class="field">Varlık türü<select name="typeId"></select></label>
+      <div class="grid2">
+        <label class="field"><span>Miktar (<span id="assetUnit"></span>)</span><input name="quantity" type="number" step="any" min="0" inputmode="decimal" required></label>
+        <label class="field">Tarih<input name="date" type="date" required></label>
+      </div>
+      <p id="assetWorth" class="muted small" aria-live="polite"></p>
+      <label class="field">Açıklama<textarea name="note" rows="2" maxlength="500" placeholder="ör. Banka hesabı, evdeki kasa"></textarea></label>
+      <div class="row"><button type="button" id="deleteAssetBtn" class="btn danger hidden">Bu varlığı sil</button></div>
+    </form>
+  </dialog>
+
+  <!-- VARLIK TÜRÜ FORMU -->
+  <dialog id="assetTypeDialog" aria-labelledby="assetTypeFormTitle">
+    <form id="assetTypeForm" method="dialog">
+      <div class="sheet-head">
+        <button type="button" id="assetTypeCancelBtn" class="btn ghost icon-btn" aria-label="Vazgeç"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h3 id="assetTypeFormTitle">Yeni varlık türü</h3>
+        <button type="submit" class="btn">Kaydet</button>
+      </div>
+      <input type="hidden" name="id">
+      <div id="typeChips" class="chips" role="group" aria-label="Hazır türler"></div>
+      <div class="grid2">
+        <label class="field">Tür adı<input name="name" required maxlength="60" placeholder="ör. Gram altın" autocomplete="off"></label>
+        <label class="field">Birim<input name="unit" required maxlength="20" placeholder="ör. gram, adet, USD" autocomplete="off"></label>
+      </div>
+      <label class="field">Kur (1 birim kaç ₺?)<input name="rate" type="number" step="any" min="0" inputmode="decimal" placeholder="Sonra da girebilirsin"></label>
+      <div class="row"><button type="button" id="deleteAssetTypeBtn" class="btn danger hidden">Bu türü sil</button></div>
+    </form>
+  </dialog>
+
+  <!-- KURLARI GÜNCELLE -->
+  <dialog id="ratesDialog" aria-labelledby="ratesFormTitle">
+    <form id="ratesForm" method="dialog">
+      <div class="sheet-head">
+        <button type="button" id="ratesCancelBtn" class="btn ghost icon-btn" aria-label="Vazgeç"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h3 id="ratesFormTitle">Kurları güncelle</h3>
+        <button type="submit" class="btn">Kaydet</button>
+      </div>
+      <div id="rateRows"></div>
     </form>
   </dialog>
 
