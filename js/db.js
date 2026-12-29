@@ -1,10 +1,11 @@
 // Cihazda kayıt: IndexedDB. Silinen kayıtlar senkron için "deleted" bayrağıyla tutulur.
-// Projeler ayrı bir veritabanında durur: ana veritabanının sürümünü yükseltmek, eski sekme ya da
+// Projeler ve varlıklar ayrı veritabanlarında durur: ana veritabanının sürümünü yükseltmek, eski sekme ya da
 // service worker bağlantısı açıkken takılabilir ve ödemelerin açılmasını engellerdi.
 const DB_VERSION = 1;
 const DATABASES = {
   'odeme-takip': ['payments', 'history'],
   'odebil-projeler': ['projects', 'expenses'],
+  'odebil-varliklar': ['assetTypes', 'assets'],
 };
 export const STORES = Object.values(DATABASES).flat();
 const dbOf = store => Object.keys(DATABASES).find(n => DATABASES[n].includes(store)) || 'odeme-takip';

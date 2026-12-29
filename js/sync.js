@@ -1,5 +1,5 @@
 // Bulut senkronu: Firebase Auth (Google) + Firestore.
-// Veri yolu: users/{uid}/{payments|history|projects|expenses}/{id}. Çakışmada en son güncellenen (updatedAt) kazanır.
+// Veri yolu: users/{uid}/{payments|history|projects|expenses|assetTypes|assets}/{id}. Çakışmada en son güncellenen (updatedAt) kazanır.
 import * as local from './db.js';
 
 const FB_VERSION = '13.5.0';
@@ -8,9 +8,9 @@ const CDN = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
 let fb = null;        // { app, auth, db, mods }
 let user = null;
 let unsubs = [];
-// Projeler sonradan eklendi: Firebase'deki kurallar güncellenmediyse bu koleksiyonlar reddedilir.
+// Projeler ve varlıklar sonradan eklendi: Firebase'deki kurallar güncellenmediyse bu koleksiyonlar reddedilir.
 // Böyle bir ret ödemelerin senkronunu durdurmasın.
-const OPTIONAL = ['projects', 'expenses'];
+const OPTIONAL = ['projects', 'expenses', 'assetTypes', 'assets'];
 const blocked = new Set();
 const isBlocked = (store, e) => OPTIONAL.includes(store) && e.code === 'permission-denied';
 let onChange = () => {};
