@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.kamuzalabs.odebil.app",
+  "appName": "ÖdeBil Mobil",
+  "webDir": "www",
+  "zoomEnabled": false,
+  "plugins": {
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

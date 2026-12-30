@@ -3,7 +3,9 @@
 import * as local from './db.js';
 
 const FB_VERSION = '13.5.0';
-const CDN = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
+// Android uygulamasında Firebase uygulamanın içinden gelir, giriş telefondaki Google hesabıyla yapılır.
+const native = window.OdebilNative || null;
+const CDN = native ? new URL('../vendor/firebase', import.meta.url).href : `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
 
 let fb = null;        // { app, auth, db, mods }
 let user = null;
@@ -50,7 +52,8 @@ async function load() {
     import(`${CDN}/firebase-firestore.js`),
   ]);
   const app = appM.initializeApp(cfg);
-  fb = { app, auth: authM.getAuth(app), db: fsM.getFirestore(app), authM, fsM };
+  const auth = native ? authM.initializeAuth(app, { persistence: authM.indexedDBLocalPersistence }) : authM.getAuth(app);
+  fb = { app, auth, db: fsM.getFirestore(app), authM, fsM };
   return fb;
 }
 
@@ -60,7 +63,7 @@ export async function init(handlers) {
   if (!isConfigured()) { onStatus('off'); return; }
   try {
     const { auth, authM } = await load();
-    authM.getRedirectResult(auth).catch(() => {});
+    if (!native) authM.getRedirectResult(auth).catch(() => {});
     authM.onAuthStateChanged(auth, async u => {
       user = u;
       stopListening();
@@ -72,8 +75,11 @@ export async function init(handlers) {
   }
 }
 
+const nativeCredential = async authM => authM.GoogleAuthProvider.credential(await native.googleIdToken());
+
 export async function signIn() {
   const { auth, authM } = await load();
+  if (native) return authM.signInWithCredential(auth, await nativeCredential(authM));
   const provider = new authM.GoogleAuthProvider();
   try {
     await authM.signInWithPopup(auth, provider);
@@ -113,7 +119,8 @@ export async function deleteAccount() {
     await authM.deleteUser(auth.currentUser);
   } catch (e) {
     if (e.code !== 'auth/requires-recent-login') throw e;
-    await authM.reauthenticateWithPopup(auth.currentUser, new authM.GoogleAuthProvider());
+    if (native) await authM.reauthenticateWithCredential(auth.currentUser, await nativeCredential(authM));
+    else await authM.reauthenticateWithPopup(auth.currentUser, new authM.GoogleAuthProvider());
     await authM.deleteUser(auth.currentUser);
   }
 }
