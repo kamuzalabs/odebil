@@ -32,11 +32,12 @@ Kişisel ödemelerini takip eden, son günden önce hatırlatan, kayıtlarını 
 | `js/db.js` | Cihazda kayıt (IndexedDB) |
 | `js/sync.js` | Firebase senkronu |
 | `js/reminders-core.js` | Hatırlatma hesaplama (sayfa ve service worker ortak) |
+| `mobile/` | Android uygulaması (APK) |
 | `sw.js` | Çevrimdışı çalışma ve arka plan bildirimleri |
 | `firebase-config.js` | Firebase yapılandırman |
 | `firestore.rules` | Firestore güvenlik kuralları |
 
-Derleme adımı yoktur, dosyalar olduğu gibi yayınlanır.
+Web sürümünün derleme adımı yoktur, dosyalar olduğu gibi yayınlanır.
 
 ## 1. GitHub Pages'te yayınlama
 
@@ -74,7 +75,7 @@ Firebase web yapılandırması gizli bilgi değildir; verini koruyan şey 5. ad�
 - Uygulama açıldığında ve açıkken her 30 dakikada bir, bildirim saatinden sonra yaklaşan ve geciken ödemeler için bildirim gelir (her ödeme için günde bir kez).
 - Ana ekrana eklenmiş PWA'larda Chrome, *periodic background sync* ile uygulama kapalıyken de yaklaşık günde bir kez kontrol yapabilir. Ne zaman çalışacağına tarayıcı karar verir; garantili değildir.
 - Kapalıyken **kesin** hatırlatma istersen sonraki adım seçenekleri:
-  - **Capacitor ile Android uygulaması (APK):** Aynı kod yerel uygulamaya sarılır, bildirimler telefonda saatinde zamanlanır, internet gerekmez. En güvenilir yol.
+  - **ÖdeBil Mobil (APK):** Aynı kod yerel uygulama olarak derlenir, bildirimler telefonda saatinde zamanlanır, internet gerekmez. En güvenilir yol. Ayrıntılar: [`mobile/`](mobile/README.md).
   - **GitHub Actions + Web Push:** Her sabah çalışan ücretsiz bir GitHub görevi Firestore'u okuyup telefonuna bildirim gönderir.
 
 ## Lisanslar

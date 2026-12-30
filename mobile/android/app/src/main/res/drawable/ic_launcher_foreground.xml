@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- icons/icon-512.png çiziminin vektörü; görünür alan (108dp'nin ortadaki 72dp'si) web simgesiyle aynı orana gelir. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="700" android:viewportHeight="700">
+    <group android:translateX="94" android:translateY="96">
+        <path android:fillColor="#FFFFFF" android:pathData="M162,144h188a34,34 0 0 1 34,34v168a34,34 0 0 1 -34,34h-188a34,34 0 0 1 -34,-34v-168a34,34 0 0 1 34,-34z" />
+        <path android:fillColor="#D7263D" android:pathData="M162,144h188a34,34 0 0 1 34,34v28h-256v-28a34,34 0 0 1 34,-34z" />
+        <path android:strokeColor="#1B2A41" android:strokeWidth="30" android:strokeLineCap="round" android:pathData="M193,144v15M319,144v15" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="14" android:strokeLineCap="round" android:pathData="M193,129v30M319,129v30" />
+        <path android:strokeColor="#1B2A41" android:strokeWidth="30" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M198,282L236,320L316,238" />
+    </group>
+</vector>

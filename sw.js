@@ -1,5 +1,5 @@
 // Service worker: çevrimdışı çalışma + arka planda hatırlatma.
-const CACHE = 'odebil-v19';
+const CACHE = 'odebil-v20';
 const SHELL = [
   './', 'index.html', 'gizlilik.html', 'styles.css', 'manifest.webmanifest', 'firebase-config.js',
   'js/app.js', 'js/db.js', 'js/dates.js', 'js/sync.js', 'js/reminders-core.js', 'js/icons.js', 'js/statement.js', 'js/projects.js', 'js/assets.js',

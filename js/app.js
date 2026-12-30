@@ -6,6 +6,9 @@ import { parseStatement, matchPayment } from './statement.js';
 import { createProjects } from './projects.js';
 import { createAssets } from './assets.js';
 
+// Android uygulamasındaysak telefon özellikleri (mobile/src/native.js); tarayıcıda null.
+const native = window.OdebilNative || null;
+
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -61,6 +64,7 @@ async function load() {
     render();
     projects.setData(prj, exp);
     assets.setData(typ, ast);
+    scheduleNative();
   } catch (e) {
     console.warn('Veriler yüklenemedi', e);
     toast('Veriler yüklenemedi, yeniden deneniyor…');
@@ -328,7 +332,7 @@ function renderDashboard() {
     <div class="bar"><span>${esc(c)}</span><div class="track"><div class="fill" style="width:${(v / max * 100).toFixed(1)}%"></div></div><span>${money(v, cur)}</span></div>`).join('')
     : `<p class="muted small">Bu ay için ${cur} cinsinden kayıt yok.</p>`;
 
-  $('#notifHint').classList.toggle('hidden', !('Notification' in window) || Notification.permission === 'granted');
+  $('#notifHint').classList.toggle('hidden', ['unsupported', 'granted'].includes(notifState()));
 }
 
 function renderPayments() {
@@ -676,7 +680,7 @@ function handleShareTarget() {
 }
 
 // ---------- Ayarlar ekranı ----------
-function applyTheme() { document.documentElement.dataset.theme = settings.theme; }
+function applyTheme() { document.documentElement.dataset.theme = settings.theme; native?.setTheme(settings.theme); }
 applyTheme();
 $('#themeSelect').value = settings.theme;
 $('#themeSelect').onchange = e => { localStorage.setItem('theme', e.target.value); applyTheme(); };
@@ -694,6 +698,10 @@ $('#categoriesInput').onchange = e => {
 
 // Yedekleme
 function download(name, text, type) {
+  if (native) {
+    native.saveFile(name, text, type).then(saved => saved && toast('Dosya kaydedildi'), e => toast(e.message));
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -733,19 +741,22 @@ $('#importInput').onchange = async e => {
 let swReg = null;
 
 const isAndroidApp = () => document.referrer.startsWith('android-app://');
-const NOTIF_SETTINGS_HINT = isAndroidApp()
+const notifState = () => native ? native.notifState : 'Notification' in window ? Notification.permission : 'unsupported';
+const NOTIF_SETTINGS_HINT = native ? 'Telefonun Ayarlar → Uygulamalar → ÖdeBil Mobil → Bildirimler bölümünden izin ver.' : isAndroidApp()
   ? 'Telefonun Ayarlar → Uygulamalar → ÖdeBil → Bildirimler bölümünden izin ver.'
   : 'Tarayıcının site ayarlarından bu siteye bildirim izni ver.';
 
 function notifStatusText() {
-  if (!('Notification' in window)) return 'Bu tarayıcı bildirimleri desteklemiyor.';
-  const p = Notification.permission;
+  const p = notifState();
+  if (p === 'unsupported') return 'Bu tarayıcı bildirimleri desteklemiyor.';
   const base = p === 'granted' ? 'Bildirimler açık.' : p === 'denied' ? 'Bildirimler engellenmiş. ' + NOTIF_SETTINGS_HINT : 'Bildirim izni verilmedi.';
+  if (native) return base + (p === 'granted' ? ' Uygulama kapalıyken de her gün seçtiğin saatte gelir.' : '');
   const standalone = matchMedia('(display-mode: standalone)').matches || isAndroidApp();
   return base + (standalone ? '' : ' Android\'de en iyi sonuç için uygulamayı ana ekrana ekle.');
 }
 
 async function enableNotifications() {
+  if (native) return enableNativeNotifications();
   if (!('Notification' in window)) return toast('Bildirim desteklenmiyor');
   if (Notification.permission === 'denied') {
     $('#notifStatus').textContent = notifStatusText();
@@ -771,6 +782,26 @@ async function enableNotifications() {
   renderDashboard();
 }
 
+function showNotifState() {
+  $('#notifStatus').textContent = notifStatusText();
+  $('#notifHint').classList.toggle('hidden', ['unsupported', 'granted'].includes(notifState()));
+}
+
+async function enableNativeNotifications() {
+  if (notifState() === 'denied') return native.openNotifSettings();
+  const p = await native.requestNotif();
+  showNotifState();
+  if (p !== 'granted') return toast('Bildirim izni verilmedi. ' + NOTIF_SETTINGS_HINT, 6000);
+  await scheduleNative();
+  toast('Bildirimler açıldı');
+}
+
+/** Güncel ödemeleri telefonun günlük hatırlatma alarmına verir. */
+async function scheduleNative() {
+  if (!native) return;
+  try { await native.setReminders(payments, await db.getMeta('notifHour')); } catch (e) { console.warn('Hatırlatma kurulamadı', e); }
+}
+
 // Ayarlardan izin verip geri dönünce durumu tazele.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !('Notification' in window)) return;
@@ -794,11 +825,12 @@ async function checkReminders(force = false) {
 }
 
 $('#testNotifBtn').onclick = async () => {
+  if (native) return notifState() === 'granted' ? native.testNotif() : enableNotifications();
   if (Notification.permission !== 'granted') return enableNotifications();
   await swReg?.showNotification('ÖdeBil test bildirimi', { body: 'Bildirimler çalışıyor 🎉', icon: 'icons/icon-192.png' });
 };
 db.getMeta('notifHour').then(v => { if (v) $('#notifHour').value = v; });
-$('#notifHour').onchange = e => db.setMeta('notifHour', e.target.value);
+$('#notifHour').onchange = async e => { await db.setMeta('notifHour', e.target.value || '09:00'); scheduleNative(); };
 
 // ---------- Bulut ----------
 function setSyncStatus(state, msg) {
@@ -822,7 +854,10 @@ function setSyncStatus(state, msg) {
 
 $('#loginBtn').onclick = async () => {
   if (!sync.isConfigured()) { toast('Önce Firebase ayarlarını gir'); $('details').open = true; return; }
-  try { await sync.signIn(); } catch (e) { toast('Giriş başarısız: ' + (e.code || e.message)); }
+  try { await sync.signIn(); } catch (e) {
+    if (native && e.code === 'cancelled') return;
+    toast('Giriş başarısız: ' + (native ? e.message : e.code || e.message), native ? 8000 : 2500);
+  }
 };
 $('#logoutBtn').onclick = async () => { await sync.signOut(); toast('Çıkış yapıldı. Kayıtlar cihazda kalır.'); };
 $('#syncNowBtn').onclick = () => sync.fullSync();
@@ -837,6 +872,13 @@ $('#saveFbConfigBtn').onclick = () => {
   catch (e) { toast('Geçersiz yapılandırma: ' + e.message); }
 };
 
+/** Açık pencereleri kapatır; kapattıysa true döner. */
+function closeDialogs() {
+  const open = $$('dialog[open]');
+  open.forEach(d => d.close());
+  return open.length > 0;
+}
+
 // ---------- Başlat ----------
 (async function start() {
   // Önce veriyi göster; service worker kaydı ekranı bekletmesin.
@@ -846,7 +888,26 @@ $('#saveFbConfigBtn').onclick = () => {
   sync.init({ onChange: load, onStatus: setSyncStatus });
   $('#notifStatus').textContent = notifStatusText();
 
-  if ('serviceWorker' in navigator) {
+  if (native) {
+    native.onShare(text => { closeDialogs(); showView('payments'); openStatement(text); });
+    native.onPay(id => {
+      const p = payments.find(x => x.id === id);
+      if (p) { closeDialogs(); showView('dashboard'); openPay(p); }
+    });
+    native.onBack(() => {
+      if (closeDialogs()) return true;
+      if (view === 'dashboard') return false;
+      showView(view === 'project' ? 'projects' : 'dashboard');
+      return true;
+    });
+    const tick = async () => {
+      const before = notifState();
+      if (await native.refreshNotifState() !== before) scheduleNative();
+      showNotifState();
+    };
+    await tick();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(); });
+  } else if ('serviceWorker' in navigator) {
     try {
       swReg = await navigator.serviceWorker.register('sw.js');
       swReg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(swReg), 5000))]);
